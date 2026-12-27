@@ -42,4 +42,13 @@ dotnet run --project src/Snipr.AppHost
 - Comments explain why, never what.
 - A significant design change gets a new ADR, or an update to an existing one in the same pull request.
 - Check current Microsoft documentation for versions and retirements before adding an Azure service or package.
-- Feature branches, small Conventional Commits, pull requests into `main`.
+
+## Branches
+
+GitHub Flow; the reasons are in `docs/adr/0008-platform-and-delivery.md`.
+
+- `main` is the only long-lived branch and must always work. Every change reaches it through a pull request with a green `build` check, with no bypass. If `main` has moved, merge it into the branch before merging the pull request; the ruleset does not enforce this.
+- One short-lived branch per change, not per phase, created from the latest `main` and named `type/short-description` with a Conventional Commits type: `feat/in-process-cache`.
+- Merge commits only, so every branch commit stays in the history of `main`. Keep commits small, in Conventional Commits format, and each one building and passing tests: CI only checks the pull request as a whole.
+- After the owner's review, tag the merge that completes a phase `phase-N`.
+- The required check is the `build` job in `ci.yml`. Renaming that job blocks every merge until the `Protect main` ruleset is updated.
