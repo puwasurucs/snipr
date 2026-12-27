@@ -11,9 +11,15 @@ var database = cosmos.AddCosmosDatabase(LinkDatabase.Name);
 var links = AddContainer(database, LinkDatabase.LinksContainer);
 var idempotency = AddContainer(database, LinkDatabase.IdempotencyContainer);
 
+// Without RunAsEmulator, Aspire creates a real Event Hubs namespace with whatever Azure login it finds.
+var clicks = builder.AddAzureEventHubs("eventhubs").RunAsEmulator()
+    .AddHub(Click.HubName)
+    .WithProperties(hub => hub.PartitionCount = Click.PartitionCount);
+
 var redirect = builder.AddDotnetProject("redirect", "../Snipr.Redirect/Snipr.Redirect.csproj")
     .WithHttpHealthCheck("/health")
     .WithReference(cosmos)
+    .WithReference(clicks)
     .WaitFor(links);
 
 var creation = builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csproj")
@@ -25,6 +31,10 @@ var creation = builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csp
 
 if (builder.Configuration.GetValue<bool>("LoadTest"))
 {
+#if DEBUG
+    // The Aspire CLI can start an old Debug build even when Release is asked for, which would falsify the results.
+    throw new InvalidOperationException("Load tests need a Release build. See docs/load-tests.md.");
+#else
     // Set on each service because Aspire overrides the inherited value with always_on, and tracing every request
     // would be measured as part of the redirect.
     foreach (var service in new[] { redirect, creation })
@@ -33,6 +43,7 @@ if (builder.Configuration.GetValue<bool>("LoadTest"))
     }
 
     creation.WithEnvironment("CreatesPerMinute", "1000000");
+#endif
 }
 
 builder.Build().Run();

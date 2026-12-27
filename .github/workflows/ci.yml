@@ -26,8 +26,9 @@ jobs:
           global-json-file: global.json
       # Best effort: errors are ignored because Testcontainers pulls the image anyway if it is missing.
       - run: |
-          image=$(sed -n 's/.*EmulatorImage = "\(.*\)";/\1/p' tests/Snipr.Tests/SniprFixture.cs)
-          nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+          for image in $(sed -n 's/.*Image = "\(.*\)";/\1/p' tests/Snipr.Tests/SniprFixture.cs); do
+            nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+          done
       - run: dotnet build --configuration Release
       - run: dotnet test --no-build --configuration Release
       - run: dotnet format --verify-no-changes --no-restore
