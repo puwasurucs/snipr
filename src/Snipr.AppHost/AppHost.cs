@@ -1,5 +1,6 @@
 using Aspire.Hosting.Azure;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.Configuration;
 using Snipr.Data;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -15,12 +16,24 @@ var redirect = builder.AddDotnetProject("redirect", "../Snipr.Redirect/Snipr.Red
     .WithReference(cosmos)
     .WaitFor(links);
 
-builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csproj")
+var creation = builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csproj")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("PublicBaseUrl", redirect.GetEndpoint("http"))
     .WithReference(cosmos)
     .WaitFor(links)
     .WaitFor(idempotency);
+
+if (builder.Configuration.GetValue<bool>("LoadTest"))
+{
+    // Set on each service because Aspire overrides the inherited value with always_on, and tracing every request
+    // would be measured as part of the redirect.
+    foreach (var service in new[] { redirect, creation })
+    {
+        service.WithEnvironment("OTEL_TRACES_SAMPLER", "traceidratio").WithEnvironment("OTEL_TRACES_SAMPLER_ARG", "0.01");
+    }
+
+    creation.WithEnvironment("CreatesPerMinute", "1000000");
+}
 
 builder.Build().Run();
 
