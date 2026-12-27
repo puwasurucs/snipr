@@ -39,6 +39,7 @@ dotnet run --project src/Snipr.AppHost
 - Warnings are errors. Package vulnerabilities stay visible as warnings: fix them, do not suppress them.
 - Container settings (partition key, TTL, indexing) are defined once, in `src/Snipr.Data/LinkDatabase.cs`. The app host and the tests both use them.
 - Tests: xUnit v3 with `Assert`, named `Should_Outcome_When_Condition`. Use Testcontainers or emulators for storage behaviour, not mocks.
+- Integration tests share the one `SniprFixture`, because starting an emulator costs far more than a test. Give each test its own codes instead of cleaning up, never sleep, and start any further container in parallel with the others.
 - Comments explain why, never what.
 - A significant design change gets a new ADR, or an update to an existing one in the same pull request.
 - Check current Microsoft documentation for versions and retirements before adding an Azure service or package.

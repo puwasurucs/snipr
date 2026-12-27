@@ -115,6 +115,25 @@ public class CreateLinkTests(SniprFixture snipr)
     }
 
     [Fact]
+    public async Task Should_ReturnSameLink_When_ConcurrentRetriesFindTheirCodeTaken()
+    {
+        const int requests = 4;
+        var taken = NewAlias();
+        using var _ = await PostAsync(new { url = "https://example.org/other", alias = taken });
+        var generated = 0;
+        await using var service = snipr.CreateLinksService(
+            () => Interlocked.Increment(ref generated) <= requests ? taken : NewAlias());
+        using var client = service.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, requests).Select(_ => PostAsync(new { url = Url }, key, client)));
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
+        Assert.Single((await Task.WhenAll(responses.Select(ReadAsync))).Distinct());
+    }
+
+    [Fact]
     public async Task Should_Fail_When_NoFreeCodeIsFound()
     {
         var taken = NewAlias();
