@@ -1,6 +1,6 @@
 # 0003: How short codes are generated
 
-**Status:** Proposed. The repository owner decides before phase 1.
+**Status:** Accepted on 2026-12-27
 
 ## Problem
 
@@ -68,4 +68,9 @@ Whatever is chosen, short links are not secrets. They leak through browser histo
 
 ## Decision
 
-_Pending._
+**Option B: 8 random base62 characters**, inserted only if absent.
+
+- A taken code is replaced by a new one, at most 5 times. At the year-5 collision rate, five failures in a row are practically impossible, so reaching the limit means something else is wrong and the request fails.
+- Aliases share the same container, so a generated code can never collide with an alias unnoticed.
+
+Reconsider the length when the share of requests for unknown codes shows that scanning finds real links.
