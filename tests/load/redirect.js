@@ -44,14 +44,14 @@ export function setup() {
       ]));
     const failed = responses.find((response) => response.status !== 201 && response.status !== 409);
     if (failed) {
-      throw new Error(`Could not create links: ${failed.status}. Is CreatesPerMinute raised?`);
+      throw new Error(`Could not create links: ${failed.status}. Was Snipr started with LoadTest=true?`);
     }
   }
 }
 
 export default function () {
   const unknown = Math.random() < 0.01;
-  // Raising the count to a random power makes a link's popularity fall as 1/rank, so a few get most of the clicks.
+  // Raising the count to a random power makes a link's popularity fall roughly as 1/rank, so a few get most of the clicks.
   const code = unknown ? `none-${Math.floor(Math.random() * 1e9)}` : `load-${Math.floor(LINKS ** Math.random())}`;
 
   const response = http.get(`${REDIRECT}/${code}`, { redirects: 0, tags: { name: '/{code}' } });
