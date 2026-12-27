@@ -19,10 +19,10 @@ An honest note: at a tenth of this scale PostgreSQL would be a perfectly good an
 
 ## Decision
 
-- **Partition key: the short code (`/id`).** Codes are numerous and evenly accessed, so load spreads, and every read names its partition. Its known weakness is a single viral code, which the in-process cache handles ([0004](0004-caching.md)).
-- **Session consistency.** Strong and bounded staleness double the cost of each read. Links do not change, so stale data is mostly harmless. The one visible case is a new link briefly missing elsewhere, which writing it to Redis on creation makes rare.
+- **Partition key: the short code (`/id`).** Codes are numerous and hash evenly, so storage and the load of ordinary links spread, and every read names its partition. Its known weakness is a single popular code, an accepted risk ([0004](0004-caching.md)).
+- **Session consistency.** Strong and bounded staleness double the cost of each read. Links do not change, so stale data is mostly harmless. The one visible case is a new link that briefly answers 404 elsewhere, until it has replicated.
 - **One write region, several read regions.** Uniqueness is only atomic within a write region. Several write regions could confirm the same alias to two users and later discard one.
-- **Autoscale up to the no-cache load** (21,000 RU/s at the design target).
+- **Autoscale up to the full read load** (21,000 RU/s at the design target).
 - **Separate containers for links and clicks**, so analytics cannot throttle redirects.
 
 ## Consequences

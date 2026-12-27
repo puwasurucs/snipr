@@ -29,7 +29,7 @@ public static class LinkDatabase
         builder.AddAzureCosmosClient(
             ConnectionName,
             // Every replica shares this database. If it failed readiness, an outage would remove all of them at
-            // once, including replicas that can still answer from cache.
+            // once without bringing the database back.
             settings => settings.DisableHealthChecks = true,
             (_, options) => options.UseSystemTextJsonSerializerWithOptions = JsonOptions);
 

@@ -22,8 +22,8 @@ Know whether redirects meet their targets, and find out why when they do not, wi
 | Signal | Why |
 |---|---|
 | Redirect success rate and p95 | The two promises made to users |
-| Cache hit rate by layer | Early warning of database load |
 | Cosmos DB RU/s and 429s | The capacity limit |
+| Normalised RU use per partition, highest against the rest | One high partition is a popular link, which no cache absorbs; all high means too few RU/s |
 | Clicks dropped; worker backlog | Analytics fails quietly, so it needs its own signal |
 
 Alert on how fast the monthly error budget (4.3 minutes) is being used, not on single errors.

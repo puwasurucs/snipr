@@ -15,7 +15,7 @@ This describes the target design. Creating links and redirecting work locally to
 | Peak | 5x average | Autoscaling, and headroom that already exists when the peak arrives |
 | Redirect p95 | < 50 ms at the server | No synchronous work beyond one lookup |
 | Redirect availability | 99.99% (4.3 min/month) | More than one region (section 7) |
-| Isolation | Redirects survive loss of cache or analytics | Both are optional dependencies on the redirect path |
+| Isolation | Redirects survive loss of analytics | Analytics is an optional dependency on the redirect path |
 
 The key observation is the asymmetry. Redirects are 99% of the traffic, are read-only, and are the only part with a strict target. So the design keeps that path as short as possible and lets the other parts be slower, later or briefly unavailable.
 
@@ -27,16 +27,15 @@ Assumptions: a 30-day month, about 1 KB stored per link including index, 1 RU pe
 |---|---|---|
 | Creates | 39/s | 193/s |
 | Redirects | 3,860/s | 19,300/s |
-| Cosmos DB for links, 90% cache hits | 620 RU/s | 3,100 RU/s |
-| Cosmos DB for links, **no cache** | 4,100 RU/s | **20,450 RU/s** |
+| Cosmos DB for links | 4,100 RU/s | **20,450 RU/s** |
 | Click events | 3,860/s | 19,300/s |
 | Link storage | 100 GB/month, 1.2 TB/year | |
 
 Four things follow from these numbers:
 
-1. **Provision Cosmos DB for the no-cache row.** If it is sized for 90% hits, losing Redis becomes a redirect outage. Autoscale makes this affordable: a maximum of 21,000 RU/s idles at 10% of that and is billed by the highest rate reached each hour.
+1. **Every redirect is a database read**, because there is no cache ([ADR 0004](adr/0004-caching.md)). Autoscale makes this affordable: a maximum of 21,000 RU/s idles at 10% of that and is billed by the highest rate reached each hour.
 2. **Storage eventually drives throughput.** The autoscale maximum cannot be set below 10 RU/s per stored GB. At about 2.1 TB (21 months) that floor passes the 21,000 RU/s the traffic needs. Links without an expiry are the reason.
-3. **One very popular link can exceed one partition.** Every request for a code goes to a single partition, which is capped at 10,000 RU/s and gets only its share of the container's total. In-process caching solves this; adding RU/s does not.
+3. **One popular link can exceed one partition.** Every request for a code goes to a single partition, which is capped at 10,000 RU/s and gets only an even share of the container's total. That is about 7,000 RU/s with three partitions, but a partition holds at most 50 GB, so storage growth cuts it to at most about 875 RU/s after a year. This is an accepted risk, and an in-process cache is the fix ([ADR 0004](adr/0004-caching.md)).
 4. **Analytics may cost more database throughput than redirects.** Each counter update is a read plus a replace (about 11 RU). If a one-minute window holds 100,000 distinct links, that is about 18,000 RU/s. The flush window is therefore the main cost control in [ADR 0006](adr/0006-click-analytics.md).
 
 ### What the full design target would cost
@@ -49,7 +48,7 @@ These are the usage-driven items at 10 billion redirects/month, from the public 
 | Front Door Premium requests | ~$13,000 | Plus a $330 base fee and egress |
 | Container Apps request charge | ~$4,000 | Consumption plan rate; compare a dedicated profile before running at this scale |
 | Event Hubs events and throughput | ~$370–720 | 4 to 20 throughput units |
-| Cosmos DB throughput for links, 0% to 90% cache hits | ~$360 to ~$180 | The 90% figure is the 10% autoscale floor |
+| Cosmos DB throughput for links | ~$360 | |
 | Cosmos DB storage, after one year | ~$300 | Grows every month |
 
 At this scale, **per-request charges and logs dominate, not the database**. A learning deployment has almost no traffic, so its bill is mainly the fixed base fees; the roadmap estimates that separately before anything is created.
@@ -64,7 +63,6 @@ flowchart LR
         redirect[Redirect service<br/>GET /code]
         links[Links service<br/>create, stats]
         worker[Analytics worker]
-        redis[(Managed Redis)]
         hub[[Event Hubs]]
         cosmosLinks[(Cosmos DB<br/>links)]
         cosmosClicks[(Cosmos DB<br/>clicks)]
@@ -72,11 +70,9 @@ flowchart LR
 
     fd -->|"/*"| redirect
     fd -->|"/api/*"| links
-    redirect -->|1. lookup| redis
-    redirect -->|2. on miss| cosmosLinks
-    redirect -.->|3. best effort| hub
+    redirect -->|lookup| cosmosLinks
+    redirect -.->|best effort| hub
     links --> cosmosLinks
-    links -->|warm new link| redis
     links -->|read stats| cosmosClicks
     hub --> worker --> cosmosClicks
 ```
@@ -152,29 +148,20 @@ Location: https://<host>/launch
 sequenceDiagram
     participant C as Client
     participant R as Redirect service
-    participant M as In-process cache
-    participant K as Redis
     participant D as Cosmos DB
     participant Q as Memory buffer
     participant E as Event Hubs
 
     C->>R: GET /launch
     R->>R: Reject malformed codes (404, no lookup)
-    R->>M: Get
-    alt Not in process
-        R->>K: Get, short timeout
-        alt Not in Redis, or Redis unavailable
-            R->>D: Point read
-            R-->>K: Store, including "not found" briefly
-        end
-    end
+    R->>D: Point read
     R->>R: Check expiry and disabled flag
     R-)Q: Enqueue click, drop if full
     R-->>C: 302 Location, Cache-Control no-store
     Q-)E: Publish in batches, off the request path
 ```
 
-Expiry is checked on every request, not left to the cache lifetime. Otherwise a link could outlive its expiry by as long as it stays cached.
+Expiry is checked on every request, not left to Cosmos DB. An expired link stays stored for another 30 days so that it can answer 410.
 
 ### Create
 
@@ -183,7 +170,6 @@ sequenceDiagram
     participant C as Client
     participant L as Links service
     participant D as Cosmos DB
-    participant K as Redis
 
     C->>L: POST /api/links
     L->>L: Validate and rate limit
@@ -197,7 +183,6 @@ sequenceDiagram
     else Conflict on an alias
         L-->>C: 409
     end
-    L-->>K: Store link, replaces any cached "not found"
     L-->>C: 201
 ```
 
@@ -213,23 +198,22 @@ Published SLAs: Front Door 99.99%, Container Apps 99.95%, Cosmos DB 99.99% in on
 
 - **One region cannot meet the target**, whatever the code does. Zone redundancy survives a datacentre failure but does not raise the Container Apps SLA.
 - **Two regions only just reach it.** Front Door alone uses the entire error budget. So 99.99% is an objective we measure ourselves against, not something Azure guarantees contractually.
-- Redis and Event Hubs are missing from the calculation on purpose. That is only valid if redirects really work without them, so the roadmap tests it by stopping them.
+- Event Hubs is missing from the calculation on purpose. That is only valid if redirects really work without it, so the roadmap tests it by stopping it.
 
-The multi-region design runs redirects active-active, each region with its own Redis and Event Hubs, and Cosmos DB with **one write region**. With several write regions, two people could claim the same alias at the same moment and both be told they succeeded; Cosmos DB would later discard one. Losing the write region stops creation until failover but does not affect redirects.
+The multi-region design runs redirects active-active, each region with its own Event Hubs, and Cosmos DB with **one write region**. With several write regions, two people could claim the same alias at the same moment and both be told they succeeded; Cosmos DB would later discard one. Losing the write region stops creation until failover but does not affect redirects.
 
 ## 8. Failure modes
 
 | Failure | Effect on redirects | How it is handled |
 |---|---|---|
-| Redis down | Slower; Cosmos DB load rises up to 6.6x | Short timeout, circuit breaker, database sized for it |
-| **Redis slow, not down** | The more dangerous case: each request waits for the client's timeout, 5 s by default | Timeout in tens of milliseconds, then the breaker opens |
+| **Cosmos DB down** | All redirects fail | Nothing within one region; the second region in phase 8 |
+| **Cosmos DB slow, not down** | Requests pile up while they wait | Short timeout, then an error instead of a queue |
 | Event Hubs down | None | Bounded buffer, then clicks are dropped and counted in a metric |
 | Worker down | None | Backlog waits in Event Hubs; default retention limits how long |
 | Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; buffered clicks are lost |
-| Popular link expires from cache | Many simultaneous misses | One lookup per key per replica |
-| Viral link | One partition would overload | In-process cache: at most one lookup per replica per cache lifetime |
-| Scan of random codes | Misses reach the database | Format check, brief "not found" caching, rate limits, bounded cache |
-| Cosmos DB throttles (429) | Some misses fail | SDK retries with backoff; alert on sustained 429 |
+| Popular link exceeds its partition's share: at most 7,000 RU/s at first, about 875 after a year | It and the other links in its partition are throttled | Accepted risk ([ADR 0004](adr/0004-caching.md)); alert on partition load, then add an in-process cache |
+| Scan of random codes | Every guess is a database read | Format check, rate limits |
+| Cosmos DB throttles (429) | Some redirects fail | SDK retries with backoff; alert on sustained 429 |
 | Zone lost | Brief errors | Zone redundancy, minimum of 3 replicas |
 | Region lost | Down until phase 8, then failover | Front Door health probes and a second region |
 | Bad deployment | Possibly everything | Gradual revision traffic shift and rollback |
@@ -242,7 +226,7 @@ Retries use exponential backoff with jitter, are capped, and happen at **one** l
 
 - **Edge:** Front Door Premium with managed WAF rules and rate limits. The origin is reachable only through Private Link, so the WAF cannot be bypassed.
 - **Identity:** managed identities everywhere, with key-based access disabled where the service allows it. CI signs in with OIDC, so there is no stored cloud secret. Key Vault is only for secrets that cannot be replaced by an identity; today there are none.
-- **Abuse:** the main risk of a public shortener is phishing. Controls are strict URL validation, creation limits and a `disabled` flag for takedown. A disabled link stops working within one in-process cache lifetime. Reputation checks come before any public launch.
+- **Abuse:** the main risk of a public shortener is phishing. Controls are strict URL validation, creation limits and a `disabled` flag for takedown. A disabled link stops working on the next request, or once the change has replicated to other regions. Reputation checks come before any public launch.
 - **No server-side fetching:** Snipr never requests the submitted URL, which removes server-side request forgery as a class. Link previews would reintroduce it.
 - **Client IP:** used for rate limits only and trusted only when the request came through Front Door. It is never stored.
 
@@ -250,18 +234,19 @@ Retries use exponential backoff with jitter, are capped, and happen at **one** l
 
 | Pillar | Main decision | Accepted trade-off |
 |---|---|---|
-| Reliability | Optional dependencies on the redirect path; two regions | Clicks may be lost; higher cost |
+| Reliability | One required dependency on the redirect path; two regions | A popular link can be throttled; clicks may be lost; higher cost |
 | Security | Private origin, no stored credentials | Front Door Premium instead of Standard |
 | Cost | Autoscale, sampling, batching | Less detailed telemetry and delayed statistics |
 | Operations | One repository, Bicep, one local start command | Shared release pipeline |
-| Performance | Point reads and two cache layers | Changes take up to a cache lifetime to appear |
+| Performance | One point read per redirect, no cache | Every redirect waits for the database |
 
 ## 11. What breaks first at 10x
 
 At 10x (193,000 redirects/s at peak):
 
-1. **Event Hubs Standard.** One event per click needs 193 throughput units; the limit is 40. Packing many clicks into one event fixes this before a dearer tier is needed.
-2. **Cost of per-request services.** Front Door requests alone would be roughly $126,000/month.
-3. **Counter writes in Cosmos DB.** Long before this point, raw events should go to a store built for analytics.
+1. **A popular link.** Its partition is still capped at 10,000 RU/s, so one link with about 5% of the traffic is enough to throttle it. After a year of storage growth about 0.5% is enough. An in-process cache fixes this.
+2. **Event Hubs Standard.** One event per click needs 193 throughput units; the limit is 40. Packing many clicks into one event fixes this before a dearer tier is needed.
+3. **Cost of per-request services.** Front Door requests alone would be roughly $126,000/month.
+4. **Counter writes in Cosmos DB.** Long before this point, raw events should go to a store built for analytics.
 
-The redirect path itself is not on the list. It is stateless, its reads are spread evenly by code, and popular links are absorbed in process.
+The rest of the redirect path is not on the list. It is stateless, and reads of ordinary links are spread evenly by code.

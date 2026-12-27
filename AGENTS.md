@@ -24,11 +24,11 @@ dotnet run --project src/Snipr.AppHost
 
 `dotnet test` uses Microsoft.Testing.Platform (set in `global.json`), so VSTest options such as `--filter` do not apply. Use `--filter-class` or `--filter-method`.
 
-Load tests, and the results that a cache change is compared with: `docs/load-tests.md`.
+Load tests, and the baseline to compare changes to the redirect path with: `docs/load-tests.md`.
 
 ## Design rules
 
-- Nothing optional may block or fail a redirect. Redis and Event Hubs are optional; Cosmos DB is not.
+- Nothing optional may block or fail a redirect. Event Hubs is optional; Cosmos DB is not. There is no cache, on purpose: see `docs/adr/0004-caching.md` before adding one.
 - Redirect, Links and the analytics worker never call each other over HTTP.
 - Every remote call has a timeout. Retry at one layer only, with jitter.
 - Liveness checks never test a dependency.
@@ -51,7 +51,7 @@ Load tests, and the results that a cache change is compared with: `docs/load-tes
 GitHub Flow; the reasons are in `docs/adr/0008-platform-and-delivery.md`.
 
 - `main` is the only long-lived branch and must always work. Every change reaches it through a pull request with a green `build` check, with no bypass. GitHub blocks the merge if the branch is behind `main`: merge `main` into the branch and let `build` pass again.
-- One short-lived branch per change, not per phase, created from the latest `main` and named `type/short-description` with a Conventional Commits type: `feat/in-process-cache`.
+- One short-lived branch per change, not per phase, created from the latest `main` and named `type/short-description` with a Conventional Commits type: `feat/click-buffer`.
 - Merge commits only, so every branch commit stays in the history of `main`. Keep commits small, in Conventional Commits format, and each one building and passing tests: CI only checks the pull request as a whole.
 - After the owner's review, tag the merge that completes a phase `phase-N`.
 - The required check is the `build` job in `ci.yml`. Renaming that job blocks every merge until the `Protect main` ruleset is updated.

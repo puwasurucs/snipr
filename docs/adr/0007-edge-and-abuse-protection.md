@@ -26,7 +26,7 @@ It is not needed to learn from the first deployment, and its base fee would domi
 **Rate limits in two layers:**
 
 1. **Front Door**, per client IP. It stops floods before they cost compute. It is approximate, because each edge location counts separately.
-2. **The Links service**, stricter, on creation only, using ASP.NET Core's built-in limiter. Counts are per replica, so the real limit is the setting times the number of replicas. That is acceptable for abuse control. Exact limits would need a shared counter and make creation depend on Redis.
+2. **The Links service**, stricter, on creation only, using ASP.NET Core's built-in limiter. Counts are per replica, so the real limit is the setting times the number of replicas. That is acceptable for abuse control. Exact limits would need a shared counter and make creation depend on another service.
 
 **Creation is limited more tightly than redirects.** Many users can share one address behind a company or mobile network, and blocking their redirects breaks the product.
 
