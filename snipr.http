@@ -1,0 +1,62 @@
+# Start the app first: dotnet run --project src/Snipr.AppHost
+# Data is lost when the app stops, so every request starts fresh on the next run.
+
+@links = http://localhost:5102
+@redirect = http://localhost:5101
+
+### Create a link with a random code: 201
+POST {{links}}/api/links
+Content-Type: application/json
+
+{ "url": "https://example.com/a/long/path" }
+
+### Create a link with an alias: 201 the first time, 409 after that
+POST {{links}}/api/links
+Content-Type: application/json
+
+{ "url": "https://example.com", "alias": "hello" }
+
+### Create a link that expires: 201 the first time, 409 after that
+POST {{links}}/api/links
+Content-Type: application/json
+
+{ "url": "https://example.com", "alias": "expires", "expiresAt": "2030-01-01T00:00:00Z" }
+
+### Safe retry: send this several times, the code stays the same: 201
+POST {{links}}/api/links
+Content-Type: application/json
+Idempotency-Key: demo-key
+
+{ "url": "https://example.com/retry" }
+
+### Same key, different URL (send the one above first): 422
+POST {{links}}/api/links
+Content-Type: application/json
+Idempotency-Key: demo-key
+
+{ "url": "https://example.com/something-else" }
+
+### Follow the alias (create it first): 302, see the Location header
+# @no-redirect
+GET {{redirect}}/hello
+
+### Unknown code: 404
+GET {{redirect}}/nothere1
+
+### Not a web address: 400
+POST {{links}}/api/links
+Content-Type: application/json
+
+{ "url": "javascript:alert(1)" }
+
+### Several mistakes at once: 400, with one message for each
+POST {{links}}/api/links
+Content-Type: application/json
+
+{ "url": "not a url", "alias": "a b", "expiresAt": "2020-01-01T00:00:00Z" }
+
+### Health of the Links service: 200
+GET {{links}}/health
+
+### Health of the Redirect service: 200
+GET {{redirect}}/health
