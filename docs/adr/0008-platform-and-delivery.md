@@ -14,7 +14,7 @@
 
 ## Local development must never touch Azure
 
-Aspire can create real Azure resources with whatever Azure login it finds on the machine. Every Azure dependency in the app host must therefore run as an emulator or container (`RunAsEmulator`, `RunAsContainer`). Emulators exist for Cosmos DB and Event Hubs; Redis runs as a container.
+Aspire can create real Azure resources with whatever Azure login it finds on the machine. Every Azure dependency in the app host must therefore run as an emulator or container (`RunAsEmulator`, `RunAsContainer`). Emulators exist for Cosmos DB and Event Hubs.
 
 The Linux Cosmos DB emulator supports a subset of features in gateway mode and does not enforce authentication. It proves behaviour but not latency, cost, indexing or access control. Those can only be checked in Azure.
 
@@ -23,9 +23,9 @@ Tests start their own emulator with Testcontainers, pinned to one build so that 
 ## Changes from the Aspire template
 
 - **`Microsoft.NET.Sdk` with `AddDotnetProject`** instead of `Aspire.AppHost.Sdk` with `AddProject<T>`, which Aspire 17 marks obsolete.
-- **Service discovery and HTTP resilience removed.** The services never call each other over HTTP. Timeouts and retries belong on the Cosmos DB, Redis and Event Hubs clients.
+- **Service discovery and HTTP resilience removed.** The services never call each other over HTTP. Timeouts and retries belong on the Cosmos DB and Event Hubs clients.
 - **Health endpoints enabled in every environment.** The template exposes them only in development, but the platform probes them in production.
-- **The Cosmos DB readiness check is disabled.** Every replica shares the database, so an outage would remove all of them at once, including those that could still answer from cache.
+- **The Cosmos DB readiness check is disabled.** Every replica shares the database, so an outage would remove all of them at once, and restarting or removing them does not bring the database back.
 - **`nuget.config` clears inherited feeds**, so the build does not depend on what a developer's machine has configured.
 - **YamlDotNet is pinned** to a patched version, because the one Aspire brings in has a known high-severity vulnerability.
 

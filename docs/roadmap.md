@@ -6,13 +6,13 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 |---|---|---|---|
 | **0. Foundation** (done) | Repository, design, skeleton, CI | CI is green and both services start locally | No |
 | **1. Local MVP** (done) | Create and redirect on the Cosmos DB emulator; URL validation, aliases, expiry, idempotency keys, creation limit | Integration tests cover duplicate aliases, retried creates and expired links | No |
-| **2. Caching** | k6 baseline, in-process cache, then Redis | Measured comparison of no cache, one layer and two; redirects work with Redis stopped **and** with Redis hanging | No |
+| **2. Load baseline** (done) | k6 load test; decision not to cache ([ADR 0004](adr/0004-caching.md)) | Redirects are measured repeatably, and the risks of having no cache are written down | No |
 | **3. Analytics** | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
 | **4. Resilience and observability** | Timeouts, circuit breakers, sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
 | **5. Infrastructure as code** | Bicep, container images, deployment workflow | Templates compile and lint in CI; **nothing is deployed** | No |
 | **6. First deployment** | One zone-redundant region, smallest sizes, managed identities, no Front Door | Smoke tests pass; access keys are disabled; teardown is tested | **Approval** |
 | **7. Edge and cloud load test** | Front Door Premium, WAF, Private Link, a time-boxed load test | p95 under 50 ms at an agreed share of the target; the origin cannot be reached directly | **Approval** |
-| **8. Multi-region** | Second region, Cosmos DB read region, regional Redis and Event Hubs | Redirects survive a simulated region loss; the outage is measured | **Approval** |
+| **8. Multi-region** | Second region, Cosmos DB read region, regional Event Hubs | Redirects survive a simulated region loss; the outage is measured | **Approval** |
 
 ## Rules for phases that use Azure
 
@@ -25,6 +25,6 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 ## Why this order
 
 - **Behaviour before infrastructure.** Phases 1 to 5 are free, and mistakes there take minutes to fix.
-- **Measure before caching.** Without a baseline there is no way to tell whether Redis helps.
-- **Failure tests before deployment.** The availability estimate assumes redirects survive without Redis and Event Hubs. That must be proven before relying on it.
+- **Measure before optimising.** The baseline gave no latency reason to add a cache, so none was built.
+- **Failure tests before deployment.** The availability estimate assumes redirects survive without Event Hubs. That must be proven before relying on it.
 - **Multi-region last.** It roughly doubles the bill and only helps once one region is solid. Until then the 99.99% target is **not** met.

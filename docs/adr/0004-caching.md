@@ -1,48 +1,50 @@
-# 0004: In-process cache first, then Redis
+# 0004: No cache
 
-**Status:** Accepted, with Redis subject to measurement in phase 2
+**Status:** Accepted on 2026-12-27. Replaces the earlier plan of an in-process cache followed by Redis.
 
 ## Problem
 
-Serve 19,300 lookups/s at peak within the latency target, survive viral links, and keep working when the cache does not.
+Serve 19,300 lookups/s at peak within 50 ms. Is a cache in front of Cosmos DB worth its cost?
 
-## Does Redis earn its place?
+## Options
 
-Less obviously than expected:
-
-- **Latency does not require it.** A Cosmos DB point read already fits well inside 50 ms.
-- **The savings are small.** Reads avoided at a 90% hit rate are worth about $180/month at the design target, because autoscale has a 10% floor. A zone-redundant Redis costs a similar amount.
-- **Hot keys are better solved in process**, with no network call.
-
-What Redis does add is a cache shared by all replicas. New replicas start warm, scaling out does not multiply misses, and the database is protected during a deployment. That is worth having at this scale, but it is a benefit to measure and not to assume. Phase 2 therefore builds the in-process layer first, load tests it, adds Redis and compares.
+| Option | For | Against |
+|---|---|---|
+| **No cache** | Nothing to operate, expire or keep consistent; a disabled link stops at once | One very popular link can exceed its partition; no redirects while the database is down |
+| In-process cache | Absorbs popular links; no new service; popular links survive a short database outage | A disabled link keeps working for up to the cache lifetime; memory to bound |
+| In-process cache, then Redis | New replicas start warm; scaling out does not multiply misses | A new service, its bill, and more ways to fail, such as Redis being slow rather than down |
 
 ## Decision
 
-Two layers through .NET's `HybridCache`: memory in each replica, then Azure Managed Redis, then Cosmos DB (cache-aside).
+Every redirect reads Cosmos DB. There is no in-process cache and no Redis.
 
-Azure Cache for Redis is not an option for a new system: it closed to new customers in April 2026 and retires in September 2028.
+- **Latency does not require one.** In the [load test](../load-tests.md) a redirect took about 5 ms at the median, with an emulator on a laptop. A point read in Azure is also expected to fit well inside 50 ms, which phase 7 has to confirm.
+- **The savings are small.** At a 90% hit rate a cache avoids about $180/month of reads at the design target, or about $300 if the autoscale maximum is lowered too. A zone-redundant Redis costs a similar amount to the first figure.
+- **The database is already sized for the total read load** ([0002](0002-data-store.md)). That assumes evenly spread reads and leaves about 3% spare at peak, so it does not cover a popular link: see the first risk below.
 
-| Problem | Answer |
-|---|---|
-| **Stampede:** a popular entry expires and every request hits the database | `HybridCache` runs one lookup per key **per replica**. With 20 replicas the worst case is 20 reads, not thousands, so no distributed lock is needed |
-| **Synchronised expiry:** many entries expire together | Random variation in lifetimes |
-| **Hot key:** one code gets most of the traffic | The in-process layer. Each replica asks Redis at most once per lifetime |
-| **Unknown codes** requested repeatedly | Cache "not found" for about 30 s. Creating a link overwrites that entry in Redis |
-| **Random-code flood** fills memory | Reject malformed codes first, cap the in-process cache size |
-| **Stale data** after a takedown | In-process lifetime of about 60 s is the upper bound once Redis is cleared, since one replica cannot clear another's memory |
-| **Redis failure** | Timeout in tens of milliseconds and a circuit breaker, then straight to the database |
+## Accepted risks
 
-Starting lifetimes, to be tuned by load tests: 60 s in process, 1 h in Redis, 30 s for "not found".
+The load test ran at 300 to 600 requests/s, against a design peak of 19,300. It does not show that these risks are small.
 
-## To verify in phase 2
+- **A popular link can fail, and affect others.** All reads of a code go to one partition, and the planned 21,000 RU/s are divided evenly over all partitions. A partition holds at most 50 GB, so **the share shrinks as links accumulate**:
 
-- `HybridCache` takes its lifetime before the lookup runs, so a shorter one for "not found" needs a second write or another library (FusionCache).
-- Its behaviour when Redis hangs, as opposed to refusing connections.
+  | At 100 GB/month | Partitions, at least | Share of each, at most |
+  |---|---|---|
+  | Start | 3 | 7,000 RU/s |
+  | 6 months | 12 | 1,750 RU/s |
+  | 12 months | 24 | 875 RU/s |
 
-## Alternatives rejected
+  In the load test's popularity model the top link gets 7.5% of clicks, about 1,450/s at peak. **At the design target, ordinary popularity is therefore enough to cause this within the first year**, without any link going viral. Above its share, Cosmos DB throttles the link and the other links in the same partition. More RU/s raise the share, but they are paid for on every partition, and none can exceed 10,000.
+- **A database outage stops all redirects.** Cosmos DB is the only source of links.
 
-- **Caching redirects at Front Door.** Cheapest per hit, but cached hits never reach us, so clicks would be uncounted and takedowns slow.
-- **Write-through as the only strategy.** It fills the cache with links nobody opens.
-- **Geo-replicated Redis.** Each region can rebuild its own cache; replication adds cost for data that is disposable.
+## Reconsider when
 
-Sources: [HybridCache](https://learn.microsoft.com/aspnet/core/performance/caching/hybrid), [Azure Cache for Redis retirement](https://learn.microsoft.com/azure/azure-cache-for-redis/retirement-faq)
+- One partition's normalised RU use stays above 70% **while the others are clearly lower**, or redirects fail because of sustained throttling (429). Add the in-process cache first: it is the only option here that solves a popular link, because each replica then reads that link once per lifetime. If all partitions are high together, raise the autoscale maximum instead.
+- Traffic is about to approach the design target. The risk above is then expected, not merely possible.
+- New replicas starting with an empty cache overload the database. Only then add Redis. Use Azure Managed Redis: Azure Cache for Redis closed to new customers in April 2026 and retires in September 2028.
+
+## Also rejected
+
+**Caching redirects at Front Door.** It is the cheapest per hit, but cached hits never reach us, so clicks would be uncounted and takedowns slow.
+
+Sources: [Cosmos DB partitioning](https://learn.microsoft.com/azure/cosmos-db/partitioning), [service limits](https://learn.microsoft.com/azure/cosmos-db/concepts-limits), [Azure Cache for Redis retirement](https://learn.microsoft.com/azure/azure-cache-for-redis/retirement-faq)
