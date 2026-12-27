@@ -17,7 +17,7 @@ Read before changing anything: `docs/architecture.md`, `docs/adr/`, `docs/roadma
 
 ```bash
 dotnet build
-dotnet test                         # needs Docker; starts a Cosmos DB emulator
+dotnet test                         # needs Docker; starts Cosmos DB and Event Hubs emulators
 dotnet format --verify-no-changes   # CI fails on formatting
 dotnet run --project src/Snipr.AppHost
 ```

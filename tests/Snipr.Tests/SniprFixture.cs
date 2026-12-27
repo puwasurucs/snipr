@@ -9,6 +9,7 @@ using Snipr.Data;
 using Snipr.Links;
 using Snipr.Redirect;
 using Snipr.Tests;
+using Testcontainers.EventHubs;
 using Xunit;
 
 [assembly: AssemblyFixture(typeof(SniprFixture))]
@@ -18,11 +19,15 @@ namespace Snipr.Tests;
 public sealed class SniprFixture : IAsyncLifetime
 {
     private const string EmulatorImage = "mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-EN20261123";
+    private const string EventHubsImage = "mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1";
     private const int GatewayPort = 8081;
     private const int HealthPort = 8080;
 
     // The emulator's published key. It is the same for everyone and protects nothing.
     private const string EmulatorKey = "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
+
+    public const string UnreachableEventHubs =
+        "Endpoint=sb://localhost:1;SharedAccessKeyName=none;SharedAccessKey=none;UseDevelopmentEmulator=true;EntityPath=clicks";
 
     private readonly IContainer _emulator = new ContainerBuilder(EmulatorImage)
         .WithEnvironment("PROTOCOL", "https")
@@ -31,6 +36,12 @@ public sealed class SniprFixture : IAsyncLifetime
         .WithPortBinding(GatewayPort, assignRandomHostPort: true)
         .WithPortBinding(HealthPort, assignRandomHostPort: true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(HealthPort).ForPath("/ready")))
+        .Build();
+
+    // One partition keeps clicks in order, so a test can tell that an earlier request was not counted.
+    private readonly EventHubsContainer _eventHubs = new EventHubsBuilder(EventHubsImage)
+        .WithAcceptLicenseAgreement(true)
+        .WithConfigurationBuilder(EventHubsServiceConfiguration.Create().WithEntity(Click.HubName, 1))
         .Build();
 
     private WebApplicationFactory<LinkCreator> _links = null!;
@@ -42,14 +53,16 @@ public sealed class SniprFixture : IAsyncLifetime
 
     public CosmosClient Cosmos { get; private set; } = null!;
 
+    public string EventHubs => $"{_eventHubs.GetConnectionString()};EntityPath={Click.HubName}";
+
     public Container LinksContainer => Cosmos.GetContainer(LinkDatabase.Name, LinkDatabase.Links);
 
     public async ValueTask InitializeAsync()
     {
-        await _emulator.StartAsync();
+        await Task.WhenAll(_emulator.StartAsync(), _eventHubs.StartAsync());
 
         _links = CreateLinksService();
-        _redirect = Configure(new WebApplicationFactory<LinkReader>());
+        _redirect = CreateRedirectService(EventHubs);
         Links = _links.CreateClient();
         Redirect = _redirect.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -70,11 +83,30 @@ public sealed class SniprFixture : IAsyncLifetime
             }
         });
 
+    public WebApplicationFactory<LinkReader> CreateRedirectService(string eventHubs) =>
+        Configure(new WebApplicationFactory<LinkReader>())
+            .WithWebHostBuilder(host => host.UseSetting($"ConnectionStrings:{Click.HubName}", eventHubs));
+
+    public async Task<string> StoreLinkAsync(DateTimeOffset? expiresAt = null, bool disabled = false, string prefix = "test")
+    {
+        var link = new Link
+        {
+            Id = prefix + Guid.NewGuid().ToString("N")[..12],
+            Url = "https://example.com/target",
+            CreationId = "test",
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = expiresAt,
+            Disabled = disabled,
+        };
+        await LinksContainer.CreateItemAsync(link);
+        return link.Id;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _links.DisposeAsync();
         await _redirect.DisposeAsync();
-        await _emulator.DisposeAsync();
+        await Task.WhenAll(_emulator.DisposeAsync().AsTask(), _eventHubs.DisposeAsync().AsTask());
     }
 
     private WebApplicationFactory<T> Configure<T>(WebApplicationFactory<T> factory)
