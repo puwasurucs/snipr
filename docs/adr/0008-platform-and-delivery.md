@@ -9,6 +9,7 @@
 | **Aspire 17** | One command starts every service and emulator, with traces and logs in a dashboard | Docker Compose works, but we would wire up telemetry and connection settings ourselves |
 | **Bicep** | Native to Azure, no state file to store and protect | Terraform is better across clouds, which we do not need |
 | **GitHub Actions with OIDC** | Short-lived sign-in, no stored cloud secret | A stored service principal secret can leak and must be rotated |
+| **GitHub Flow with merge commits** | Only the latest `main` is released and no older version is maintained, so one permanent branch is enough. Merge commits keep each small commit for `git bisect` | A `development` branch adds a second branch to keep in sync. A branch per environment lets what is deployed drift from what was tested |
 | **xUnit v3 on Microsoft.Testing.Platform** | Current versions; fewer packages than the older runner | |
 
 ## Local development must never touch Azure
