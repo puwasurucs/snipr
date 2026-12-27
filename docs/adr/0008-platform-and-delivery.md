@@ -1,0 +1,28 @@
+# 0008: .NET 10, Aspire, Bicep, GitHub Actions
+
+**Status:** Accepted
+
+| Choice | Why | Alternative and why not |
+|---|---|---|
+| **.NET 10** | The current long-term support release, supported to November 2028 | .NET 11 is out, but it is a standard-term release that ends in the same month, so it offers no longer support |
+| **Minimal APIs** | Three endpoints; little per-request overhead | Controllers add structure this does not need |
+| **Aspire 17** | One command starts every service and emulator, with traces and logs in a dashboard | Docker Compose works, but we would wire up telemetry and connection settings ourselves |
+| **Bicep** | Native to Azure, no state file to store and protect | Terraform is better across clouds, which we do not need |
+| **GitHub Actions with OIDC** | Short-lived sign-in, no stored cloud secret | A stored service principal secret can leak and must be rotated |
+| **xUnit v3 on Microsoft.Testing.Platform** | Current versions; fewer packages than the older runner | |
+
+## Local development must never touch Azure
+
+Aspire can create real Azure resources with whatever Azure login it finds on the machine. Every Azure dependency in the app host must therefore run as an emulator or container (`RunAsEmulator`, `RunAsContainer`). Emulators exist for Cosmos DB and Event Hubs; Redis runs as a container.
+
+The Linux Cosmos DB emulator supports a subset of features in gateway mode and does not enforce authentication. It proves behaviour but not latency, cost or access control. Those can only be checked in Azure.
+
+## Changes from the Aspire template
+
+- **`Microsoft.NET.Sdk` with `AddDotnetProject`** instead of `Aspire.AppHost.Sdk` with `AddProject<T>`, which Aspire 17 marks obsolete.
+- **Service discovery and HTTP resilience removed.** The services never call each other over HTTP. Timeouts and retries belong on the Cosmos DB, Redis and Event Hubs clients.
+- **Health endpoints enabled in every environment.** The template exposes them only in development, but the platform probes them in production.
+- **`nuget.config` clears inherited feeds**, so the build does not depend on what a developer's machine has configured.
+- **YamlDotNet is pinned** to a patched version, because the one Aspire brings in has a known high-severity vulnerability.
+
+Sources: [.NET support](https://learn.microsoft.com/dotnet/core/releases-and-support), [Cosmos DB emulator](https://learn.microsoft.com/azure/cosmos-db/emulator-linux)
