@@ -4,8 +4,8 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 
 | Phase | Builds | Done when | Azure |
 |---|---|---|---|
-| **0. Foundation** | Repository, design, skeleton, CI | CI is green and both services start locally | No |
-| **1. Local MVP** | Create and redirect on the Cosmos DB emulator; URL validation, aliases, expiry, idempotency keys, creation limit | Integration tests cover duplicate aliases, retried creates and expired links | No |
+| **0. Foundation** (done) | Repository, design, skeleton, CI | CI is green and both services start locally | No |
+| **1. Local MVP** (done) | Create and redirect on the Cosmos DB emulator; URL validation, aliases, expiry, idempotency keys, creation limit | Integration tests cover duplicate aliases, retried creates and expired links | No |
 | **2. Caching** | k6 baseline, in-process cache, then Redis | Measured comparison of no cache, one layer and two; redirects work with Redis stopped **and** with Redis hanging | No |
 | **3. Analytics** | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
 | **4. Resilience and observability** | Timeouts, circuit breakers, sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
@@ -28,7 +28,3 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 - **Measure before caching.** Without a baseline there is no way to tell whether Redis helps.
 - **Failure tests before deployment.** The availability estimate assumes redirects survive without Redis and Event Hubs. That must be proven before relying on it.
 - **Multi-region last.** It roughly doubles the bill and only helps once one region is solid. Until then the 99.99% target is **not** met.
-
-## Needed before phase 1
-
-A decision on [short code generation](adr/0003-short-code-generation.md).

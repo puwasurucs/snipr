@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the target design. Only the skeleton exists today; [roadmap.md](roadmap.md) says what is built when. The reasons behind each choice, and what was rejected, are in the [decision records](adr/).
+This describes the target design. Creating links and redirecting work locally today; [roadmap.md](roadmap.md) says what is built when. The reasons behind each choice, and what was rejected, are in the [decision records](adr/).
 
 ## 1. Requirements
 
@@ -21,7 +21,7 @@ The key observation is the asymmetry. Redirects are 99% of the traffic, are read
 
 ## 2. Capacity estimates
 
-Assumptions: a 30-day month, about 1 KB stored per link including index, 1 RU per 1 KB point read, about 6 RU per create.
+Assumptions: a 30-day month, about 1 KB stored per link including index, 1 RU per 1 KB point read, about 6 RU per create. An `Idempotency-Key` roughly doubles the cost of a create, in a separate container.
 
 | Quantity | Average | Peak (5x) |
 |---|---|---|
@@ -95,9 +95,9 @@ They live in one repository and share one database account. The services do not 
 
 | Method and path | Purpose | Responses |
 |---|---|---|
-| `POST /api/links` | Create a link | 201, 400 invalid, 409 alias taken, 429 |
+| `POST /api/links` | Create a link | 201, 400 invalid, 409 alias taken, 422 key reused for another request, 429 |
 | `GET /api/links/{code}/stats` | Aggregate clicks | 200, 404 |
-| `GET /{code}` | Redirect | 302, 404 unknown, 410 expired or disabled |
+| `GET` or `HEAD /{code}` | Redirect | 302, 404 unknown, 410 expired or disabled |
 | `GET /health`, `GET /alive` | Readiness, liveness | 200, 503. For the platform; not routed from Front Door |
 
 ```http
@@ -110,9 +110,11 @@ Idempotency-Key: 6f1c0c1e-7c0e-4c55-9f0a-0d7f8c1f7a52
 ```http
 201 Created
 Location: https://<host>/launch
+
+{ "code": "launch", "shortUrl": "https://<host>/launch", "url": "https://example.com/a/long/path", "expiresAt": "2027-03-01T00:00:00Z" }
 ```
 
-**Validation:** absolute `http` or `https` URLs only, at most 2,048 characters, no embedded credentials, and not pointing back at Snipr (redirect loops). Aliases are 4–32 characters of `[A-Za-z0-9_-]`, excluding reserved words such as `health`. Codes are case-sensitive.
+**Validation:** absolute `http` or `https` URLs only, at most 2,048 characters, no embedded credentials, and not pointing back at Snipr (redirect loops). The URL is stored in ASCII form, because it is returned in a header. Expiry is at most 10 years ahead. Aliases are 4–32 characters of `[A-Za-z0-9_-]`, excluding reserved words such as `health`. Codes are case-sensitive.
 
 **No accounts means no ownership.** In v1 nobody can edit or delete a link through the API, and anyone who knows a code can read its totals. Statistics therefore hold only aggregates: no IP addresses and no full referrer URLs.
 
@@ -124,6 +126,7 @@ Location: https://<host>/launch
 {
   "id": "launch",
   "url": "https://example.com/a/long/path",
+  "creationId": "9f86d081884c7d65...",
   "createdAt": "2026-12-27T10:00:00Z",
   "expiresAt": "2027-03-01T00:00:00Z",
   "disabled": false,
@@ -133,10 +136,11 @@ Location: https://<host>/launch
 
 - Each redirect is a point read by ID and partition key, the cheapest and fastest operation Cosmos DB has.
 - Creation is an insert that fails if the ID exists. That gives atomic uniqueness for both generated codes and aliases with no lock and no prior read.
+- `creationId` identifies the create call. When an insert conflicts, it tells "my own earlier attempt succeeded" apart from "someone else has this code". Without it, a retry after a lost response would wrongly report the alias as taken.
 - `ttl` is set to the expiry plus 30 days. During those 30 days the service answers 410. Without this grace period, someone could claim an expired alias at once and hijack links that are already printed or shared.
 - Only the ID is indexed. No query uses the other fields, and indexing them makes every write dearer.
 
-**Container `idempotency`**, partition key `/id`, 24-hour TTL. It stores the key, a hash of the request and the chosen code. It is written *before* the link, so a retry after a crash finds the chosen code and finishes the same create instead of making a second link.
+**Container `idempotency`**, partition key `/id`, 24-hour TTL. It stores a hash of the key, a hash of the request and the chosen code. It is written *before* the link, so a retry after a crash finds the chosen code and finishes the same create instead of making a second link.
 
 **Container `clicks`**, partition key `/code`, one document per link, day and event stream partition. Its layout is what makes event handling idempotent; see [ADR 0006](adr/0006-click-analytics.md). It has its own throughput so an analytics burst cannot throttle redirects.
 
