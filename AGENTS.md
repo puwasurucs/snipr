@@ -24,6 +24,8 @@ dotnet run --project src/Snipr.AppHost
 
 `dotnet test` uses Microsoft.Testing.Platform (set in `global.json`), so VSTest options such as `--filter` do not apply. Use `--filter-class` or `--filter-method`.
 
+Load tests, and the results that a cache change is compared with: `docs/load-tests.md`.
+
 ## Design rules
 
 - Nothing optional may block or fail a redirect. Redis and Event Hubs are optional; Cosmos DB is not.
