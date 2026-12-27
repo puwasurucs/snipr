@@ -1,11 +1,12 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Snipr.AppHost/Snipr.AppHost.csproj" />
+    <Project Path="src/Snipr.Data/Snipr.Data.csproj" />
     <Project Path="src/Snipr.Links/Snipr.Links.csproj" />
     <Project Path="src/Snipr.Redirect/Snipr.Redirect.csproj" />
     <Project Path="src/Snipr.ServiceDefaults/Snipr.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Snipr.Redirect.Tests/Snipr.Redirect.Tests.csproj" />
+    <Project Path="tests/Snipr.Tests/Snipr.Tests.csproj" />
   </Folder>
 </Solution>
