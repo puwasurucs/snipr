@@ -56,7 +56,7 @@ public sealed class SniprFixture : IAsyncLifetime
     private readonly EventHubsContainer _eventHubs;
 
     private WebApplicationFactory<LinkCreator> _links = null!;
-    private WebApplicationFactory<LinkReader> _redirect = null!;
+    private WebApplicationFactory<ClickPublisher> _redirect = null!;
 
     public SniprFixture()
     {
@@ -111,8 +111,8 @@ public sealed class SniprFixture : IAsyncLifetime
             }
         });
 
-    public WebApplicationFactory<LinkReader> CreateRedirectService(string eventHubs) =>
-        Configure(new WebApplicationFactory<LinkReader>())
+    public WebApplicationFactory<ClickPublisher> CreateRedirectService(string eventHubs) =>
+        Configure(new WebApplicationFactory<ClickPublisher>())
             .WithWebHostBuilder(host => host.UseSetting($"ConnectionStrings:{Click.HubName}", eventHubs));
 
     /// <summary>A worker that has saved no position yet, so it reads every click from the beginning.</summary>
@@ -127,14 +127,14 @@ public sealed class SniprFixture : IAsyncLifetime
             .UseSetting("Window", "00:00:00.2"));
     }
 
-    public async Task<string> StoreLinkAsync(DateTimeOffset? expiresAt = null, bool disabled = false, string prefix = "test")
+    public async Task<string> StoreLinkAsync(DateTimeOffset? expiresAt = null, bool disabled = false, string prefix = "test", DateTimeOffset? createdAt = null)
     {
         var link = new Link
         {
             Id = prefix + Guid.NewGuid().ToString("N")[..12],
             Url = "https://example.com/target",
             CreationId = "test",
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
             ExpiresAt = expiresAt,
             Disabled = disabled,
         };

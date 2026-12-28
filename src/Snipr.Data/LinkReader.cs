@@ -1,9 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Cosmos;
-using Snipr.Data;
 
-namespace Snipr.Redirect;
+namespace Snipr.Data;
 
 public sealed class LinkReader(CosmosClient cosmos)
 {

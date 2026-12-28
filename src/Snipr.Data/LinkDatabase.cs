@@ -25,10 +25,14 @@ public static class LinkDatabase
 
     public static ContainerProperties IdempotencyContainer => PointReadOnly(Idempotency, (int)TimeSpan.FromHours(24).TotalSeconds);
 
-    // Cosmos DB does not index the partition key by itself, and reading a link's totals filters on it.
+    // Reading statistics filters on exactly these two. Without the index, each request would read a link's whole history.
     public static ContainerProperties ClicksContainer => new(Clicks, "/code")
     {
-        IndexingPolicy = { IncludedPaths = { new IncludedPath { Path = "/code/?" } }, ExcludedPaths = { new ExcludedPath { Path = "/*" } } },
+        IndexingPolicy =
+        {
+            ExcludedPaths = { new ExcludedPath { Path = "/*" } },
+            CompositeIndexes = { new() { new() { Path = "/code" }, new() { Path = "/day" } } },
+        },
     };
 
     public static IHostApplicationBuilder AddLinkDatabase(this IHostApplicationBuilder builder)

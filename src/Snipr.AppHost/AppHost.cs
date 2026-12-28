@@ -33,7 +33,8 @@ var creation = builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csp
     .WithEnvironment("PublicBaseUrl", redirect.GetEndpoint("http"))
     .WithReference(cosmos)
     .WaitFor(links)
-    .WaitFor(idempotency);
+    .WaitFor(idempotency)
+    .WaitFor(dailyClicks);
 
 var analytics = builder.AddDotnetProject("analytics", "../Snipr.Analytics/Snipr.Analytics.csproj")
     .WithHttpHealthCheck("/health")

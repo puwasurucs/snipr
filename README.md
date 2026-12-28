@@ -4,7 +4,7 @@
 
 A URL shortener built to learn system design and cloud architecture, designed as if it were a real production system: 100 million new links a month, 100 reads per write, 99.99% available redirects.
 
-**Status:** phase 3. Links can be created and followed locally, with aliases, expiry and safe retries. Clicks are counted per link and day, but there is no endpoint to read the totals yet.
+**Status:** phase 3 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day.
 
 ## Read the design
 
@@ -26,6 +26,12 @@ Create a link, then open the `shortUrl` from the response:
 
 ```bash
 curl -X POST http://localhost:5102/api/links -H "Content-Type: application/json" -d '{"url":"https://example.com","alias":"hello"}'
+```
+
+Follow the link a few times, then read its statistics. Clicks appear after about a minute:
+
+```bash
+curl http://localhost:5102/api/links/hello/stats
 ```
 
 Run the tests, which start their own emulators:
