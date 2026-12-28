@@ -38,12 +38,22 @@ So **analytics are approximate by design**: a crash loses what is in the buffer,
 
 Sequence numbers only increase within a partition, so the worker ignores anything at or below `lastSequence`. The count and the number are written together with an ETag check, so a replay or two workers briefly holding the same partition cannot double count. This does not catch a batch that was *sent* twice, because each copy has its own sequence numbers. There is no separate store of processed event IDs.
 
+- **The worker remembers every sequence number in the window, not just a count.** After a crash, a repeated window can overlap a saved total, and only the clicks after `lastSequence` may be added.
+- **Positions are kept in Blob Storage**, the store the SDK's processor supports. It also divides the partitions between workers. Keeping them in Cosmos DB would avoid one more resource, but we would have to write and maintain that part ourselves.
+- **Totals are saved one at a time per partition.** With 32 partitions, eight at a time would mean bursts of up to 256 writes. In the [load test](../load-tests.md) that slowed redirects far more.
+- **If the database is down, the worker stops reading** and tries again every few seconds, so the backlog waits in Event Hubs and not in memory. While catching up, it also saves after 50,000 clicks per partition, because a backlog arrives much faster than new clicks.
+- **An unreadable event is logged and skipped.** Trying again cannot succeed and would block its partition for good.
+- **Sequence numbers start again if the hub is recreated.** Existing totals of that day would then ignore new clicks, and the saved positions would point into the old hub. When replacing the hub, delete the positions and start a new `clicks` container.
+
 **Partitioning.** Events are sent without a partition key, so a viral link does not overload one partition. A link's daily total is then the sum of up to 32 small documents. Use 32 partitions from the start: the Standard tier cannot change the number later.
 
 ## Consequences
 
 - Statistics lag by the length of the window.
 - **The window controls the cost.** Popular links combine well; rarely clicked ones cost a full update each. Start at one minute, measure, then lengthen it.
+- **Clicks need their own throughput in Azure.** Sharing one emulator with the worker made redirects miss their target, and separate emulators fixed it.
+- **Saving one at a time may be too slow in Azure.** At about 10 ms per total, 32 partitions save roughly 3,200 a second, against 3,860 clicks a second on average and few repeats among rarely clicked links. Measure it in phase 7, and save several at a time if the worker falls behind.
+- Nothing deletes old totals yet. If an expired alias is claimed again, the new link would show the old one's clicks unless the statistics endpoint leaves out days before the link was created.
 - Events carry only the code and the time. No IP address. Referrer host and device class are added when a statistic uses them: until then they would be personal data collected for nothing.
 
 ## Reconsider when

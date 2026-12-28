@@ -74,6 +74,21 @@ The same runs, with each redirect recording a click and the Event Hubs emulator 
 - **Sending costs the service about 0.04 ms of CPU per click**, measured alone on an idle machine.
 - The frozen runs also show that redirects keep working when Event Hubs hangs, which is harder to handle than a refused connection.
 
+### With the worker counting clicks
+
+`LoadTest` leaves the worker stopped, because it would overload the one Cosmos DB emulator and falsify the results. Two runs of 25 seconds each at 300/s on 2026-12-28, with a 20-second window so that every run includes saves:
+
+| Worker | p95 |
+|---|---|
+| Stopped | 8.7–12 ms |
+| Running, with its own Cosmos DB emulator | 15–27 ms |
+| Running, sharing the emulator, one save at a time per partition | 239–1,620 ms |
+| Running, sharing the emulator, eight at a time | 4,190–4,980 ms |
+
+- **The shared database is the cause**, not the redirect service. This is why clicks need their own throughput in Azure.
+- **Counting saves about one document for every two clicks.** 58,587 clicks became 27,369 documents, because each link is spread over 32 partitions. A longer window would combine more.
+- **The totals were exact.** They matched the number of events in Event Hubs in both runs where this was checked, one of them after killing the worker halfway.
+
 ### If a cache is added later
 
 - **Restart Snipr before each run.** Entries left from the previous run would make the cache look better than it is.

@@ -66,6 +66,7 @@ flowchart LR
         hub[[Event Hubs]]
         cosmosLinks[(Cosmos DB<br/>links)]
         cosmosClicks[(Cosmos DB<br/>clicks)]
+        positions[(Blob Storage<br/>worker positions)]
     end
 
     fd -->|"/*"| redirect
@@ -75,6 +76,7 @@ flowchart LR
     links --> cosmosLinks
     links -->|read stats| cosmosClicks
     hub --> worker --> cosmosClicks
+    worker --> positions
 ```
 
 There are three workloads because they differ in how they scale and how they may fail, not because there are three nouns in the domain:
@@ -210,6 +212,8 @@ The multi-region design runs redirects active-active, each region with its own E
 | **Cosmos DB slow, not down** | Requests pile up while they wait | Short timeout, then an error instead of a queue |
 | Event Hubs down | None | Bounded buffer, then clicks are dropped and counted in a metric |
 | Worker down | None | Backlog waits in Event Hubs; default retention limits how long |
+| Blob Storage down | None | The worker stops counting; the backlog waits in Event Hubs |
+| Worker starts while Event Hubs or Blob Storage is down | None | It exits, and the platform restarts it until they are back |
 | Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; buffered clicks are lost |
 | Popular link exceeds its partition's share: at most 7,000 RU/s at first, about 875 after a year | It and the other links in its partition are throttled | Accepted risk ([ADR 0004](adr/0004-caching.md)); alert on partition load, then add an in-process cache |
 | Scan of random codes | Every guess is a database read | Format check, rate limits |

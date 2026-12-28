@@ -11,6 +11,7 @@ public static class LinkDatabase
     public const string Name = "snipr";
     public const string Links = "links";
     public const string Idempotency = "idempotency";
+    public const string Clicks = "clicks";
 
     private const int NoExpiryUnlessSetOnItem = -1;
 
@@ -23,6 +24,12 @@ public static class LinkDatabase
     public static ContainerProperties LinksContainer => PointReadOnly(Links, NoExpiryUnlessSetOnItem);
 
     public static ContainerProperties IdempotencyContainer => PointReadOnly(Idempotency, (int)TimeSpan.FromHours(24).TotalSeconds);
+
+    // Cosmos DB does not index the partition key by itself, and reading a link's totals filters on it.
+    public static ContainerProperties ClicksContainer => new(Clicks, "/code")
+    {
+        IndexingPolicy = { IncludedPaths = { new IncludedPath { Path = "/code/?" } }, ExcludedPaths = { new ExcludedPath { Path = "/*" } } },
+    };
 
     public static IHostApplicationBuilder AddLinkDatabase(this IHostApplicationBuilder builder)
     {

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Snipr.Analytics/Snipr.Analytics.csproj" />
     <Project Path="src/Snipr.AppHost/Snipr.AppHost.csproj" />
     <Project Path="src/Snipr.Data/Snipr.Data.csproj" />
     <Project Path="src/Snipr.Links/Snipr.Links.csproj" />
