@@ -8,36 +8,36 @@ using Snipr.Data;
 namespace Snipr.Analytics;
 
 /// <summary>Groups clicks per link and day, then saves the totals before the position, so a crash repeats clicks instead of losing them.</summary>
-public sealed partial class ClickCounter(
-    EventProcessorClient processor,
-    DailyTotals totals,
-    IConfiguration configuration,
-    ILogger<ClickCounter> logger) : IHostedService
+public sealed partial class ClickCounter : IHostedService
 {
     // A backlog is read much faster than new clicks arrive, so the window's length alone does not limit its memory.
     private const int MaxClicksPerWindow = 50_000;
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
-    private readonly TimeSpan _window = configuration.GetValue<TimeSpan>("Window");
+    private readonly EventProcessorClient _processor;
+    private readonly DailyTotals _totals;
+    private readonly ILogger<ClickCounter> _logger;
+    private readonly TimeSpan _window;
     private readonly ConcurrentDictionary<string, Window> _windows = new();
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    public ClickCounter(EventProcessorClient processor, DailyTotals totals, IConfiguration configuration, ILogger<ClickCounter> logger)
     {
-        processor.PartitionInitializingAsync += StartWindowAsync;
-        processor.ProcessEventAsync += ProcessAsync;
-        processor.ProcessErrorAsync += LogErrorAsync;
-        return processor.StartProcessingAsync(cancellationToken);
+        _processor = processor;
+        _totals = totals;
+        _logger = logger;
+        _window = configuration.GetValue<TimeSpan>("Window");
+
+        // Not in StartAsync, because the processor refuses a second registration when it is started again.
+        _processor.PartitionInitializingAsync += StartWindowAsync;
+        _processor.ProcessEventAsync += ProcessAsync;
+        _processor.ProcessErrorAsync += LogErrorAsync;
     }
 
+    public Task StartAsync(CancellationToken cancellationToken) => _processor.StartProcessingAsync(cancellationToken);
+
     // What is still in memory is not saved here: its position is not either, so the next worker reads it again.
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        await processor.StopProcessingAsync(cancellationToken);
-        processor.PartitionInitializingAsync -= StartWindowAsync;
-        processor.ProcessEventAsync -= ProcessAsync;
-        processor.ProcessErrorAsync -= LogErrorAsync;
-    }
+    public Task StopAsync(CancellationToken cancellationToken) => _processor.StopProcessingAsync(cancellationToken);
 
     // Reading resumes at the saved position, so clicks left from an earlier ownership would be counted twice.
     private Task StartWindowAsync(PartitionInitializingEventArgs args)
@@ -93,7 +93,7 @@ public sealed partial class ClickCounter(
                 // One at a time, because every partition does this at once: more in parallel would arrive as a burst.
                 foreach (var ((code, day), sequences) in window.Clicks)
                 {
-                    await totals.AddAsync(code, day, last.Partition.PartitionId, sequences, stopping);
+                    await _totals.AddAsync(code, day, last.Partition.PartitionId, sequences, stopping);
                     // A retry then continues here instead of repeating the whole window.
                     window.Clicks.Remove((code, day));
                 }

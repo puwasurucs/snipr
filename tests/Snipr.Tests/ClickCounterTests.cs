@@ -76,6 +76,8 @@ public class ClickCounterTests(SniprFixture snipr)
         {
             var counter = worker.Services.GetServices<IHostedService>().OfType<ClickCounter>().Single();
             await counter.StopAsync(CancellationToken);
+            // The host can stop a service twice.
+            await counter.StopAsync(CancellationToken);
             await counter.StartAsync(CancellationToken);
         }
 
