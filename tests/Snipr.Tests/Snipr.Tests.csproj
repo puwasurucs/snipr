@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/Snipr.Analytics/Snipr.Analytics.csproj" />
     <ProjectReference Include="../../src/Snipr.Links/Snipr.Links.csproj" />
     <ProjectReference Include="../../src/Snipr.Redirect/Snipr.Redirect.csproj" />
   </ItemGroup>

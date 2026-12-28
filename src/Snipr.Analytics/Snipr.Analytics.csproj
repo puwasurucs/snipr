@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Azure.Messaging.EventHubs" Version="17.0.2" />
+    <PackageReference Include="Aspire.Azure.Storage.Blobs" Version="17.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Snipr.Data/Snipr.Data.csproj" />
+    <ProjectReference Include="../Snipr.ServiceDefaults/Snipr.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

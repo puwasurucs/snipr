@@ -10,11 +10,17 @@ var cosmos = builder.AddAzureCosmosDB(LinkDatabase.ConnectionName).RunAsEmulator
 var database = cosmos.AddCosmosDatabase(LinkDatabase.Name);
 var links = AddContainer(database, LinkDatabase.LinksContainer);
 var idempotency = AddContainer(database, LinkDatabase.IdempotencyContainer);
+var dailyClicks = AddContainer(database, LinkDatabase.ClicksContainer);
 
 // Without RunAsEmulator, Aspire creates a real Event Hubs namespace with whatever Azure login it finds.
 var clicks = builder.AddAzureEventHubs("eventhubs").RunAsEmulator()
     .AddHub(Click.HubName)
     .WithProperties(hub => hub.PartitionCount = Click.PartitionCount);
+
+// Without RunAsEmulator, Aspire creates a real storage account with whatever Azure login it finds.
+var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+var blobs = storage.AddBlobs("blobs");
+var checkpoints = storage.AddBlobContainer("checkpoints");
 
 var redirect = builder.AddDotnetProject("redirect", "../Snipr.Redirect/Snipr.Redirect.csproj")
     .WithHttpHealthCheck("/health")
@@ -28,6 +34,15 @@ var creation = builder.AddDotnetProject("links", "../Snipr.Links/Snipr.Links.csp
     .WithReference(cosmos)
     .WaitFor(links)
     .WaitFor(idempotency);
+
+var analytics = builder.AddDotnetProject("analytics", "../Snipr.Analytics/Snipr.Analytics.csproj")
+    .WithHttpHealthCheck("/health")
+    .WithReference(cosmos)
+    .WithReference(clicks)
+    .WithReference(blobs)
+    .WaitFor(dailyClicks)
+    .WaitFor(clicks)
+    .WaitFor(checkpoints);
 
 if (builder.Configuration.GetValue<bool>("LoadTest"))
 {
@@ -43,6 +58,9 @@ if (builder.Configuration.GetValue<bool>("LoadTest"))
     }
 
     creation.WithEnvironment("CreatesPerMinute", "1000000");
+
+    // Its writes would overload the one Cosmos DB emulator. In Azure, clicks have throughput of their own.
+    analytics.WithExplicitStart();
 #endif
 }
 

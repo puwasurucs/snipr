@@ -129,11 +129,16 @@ public class ClickTests(SniprFixture snipr)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        await using var consumer = new EventHubConsumerClient(EventHubConsumerClient.DefaultConsumerGroupName, snipr.EventHubs);
+        await using var consumer = new EventHubConsumerClient(SniprFixture.TestConsumerGroup, snipr.EventHubs);
 
         var clicks = new List<Click>();
         await foreach (var received in consumer.ReadEventsAsync(startReadingAtEarliestEvent: true, cancellationToken: timeout.Token))
         {
+            if (received.Data.EventBody.ToString() == SniprFixture.UnreadableEvent)
+            {
+                continue;
+            }
+
             clicks.Add(received.Data.EventBody.ToObjectFromJson<Click>(JsonSerializerOptions.Web)!);
             if (clicks[^1].Code == code)
             {

@@ -4,7 +4,7 @@
 
 A URL shortener built to learn system design and cloud architecture, designed as if it were a real production system: 100 million new links a month, 100 reads per write, 99.99% available redirects.
 
-**Status:** phase 3. Links can be created and followed locally, with aliases, expiry and safe retries. Clicks are sent to Event Hubs but not counted yet.
+**Status:** phase 3. Links can be created and followed locally, with aliases, expiry and safe retries. Clicks are counted per link and day, but there is no endpoint to read the totals yet.
 
 ## Read the design
 
@@ -14,7 +14,7 @@ A URL shortener built to learn system design and cloud architecture, designed as
 
 ## Run it
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker. No Azure subscription is needed: Cosmos DB and Event Hubs run as emulators. Starting the app or the tests accepts the [license terms of the Event Hubs emulator](https://github.com/Azure/azure-event-hubs-emulator-installer/blob/main/EMULATOR_EULA.md).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker. No Azure subscription is needed: Cosmos DB, Event Hubs and Blob Storage run as emulators. Starting the app or the tests accepts the [license terms of the Event Hubs emulator](https://github.com/Azure/azure-event-hubs-emulator-installer/blob/main/EMULATOR_EULA.md).
 
 ```bash
 dotnet run --project src/Snipr.AppHost
@@ -40,12 +40,11 @@ dotnet test
 |---|---|
 | `src/Snipr.Redirect` | Resolves a code and redirects. The critical path |
 | `src/Snipr.Links` | Creates links and serves statistics |
+| `src/Snipr.Analytics` | Reads clicks from Event Hubs and saves daily totals |
 | `src/Snipr.Data` | The link and click models, and the database definition, shared by the services |
 | `src/Snipr.ServiceDefaults` | Telemetry and health checks shared by the services |
 | `src/Snipr.AppHost` | Starts everything locally with Aspire |
 | `tests` | Tests |
-
-The analytics worker is added in phase 3.
 
 ## License
 
