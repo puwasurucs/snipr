@@ -225,7 +225,7 @@ The multi-region design runs redirects active-active, each region with its own E
 | **Cosmos DB down** | All redirects fail with a 503 within 1 second | Nothing within one region; the second region in phase 8 |
 | **Cosmos DB slow, not down** | Those that take over 1 second fail with a 503 | One time limit per request, so they do not pile up ([ADR 0011](adr/0011-timeouts.md)) |
 | Event Hubs down | None | Bounded buffer, then clicks are dropped and counted in a metric |
-| Worker down | None | Backlog waits in Event Hubs; default retention limits how long |
+| Worker down | None | Backlog waits in Event Hubs; default retention limits how long. The dashboard shows "No worker" |
 | Blob Storage down | None | The worker stops counting; the backlog waits in Event Hubs |
 | Worker starts while Event Hubs or Blob Storage is down | None | It exits, and the platform restarts it until they are back |
 | Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; buffered clicks are lost |

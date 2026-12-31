@@ -69,8 +69,17 @@ public class ClickCounterTests(SniprFixture snipr)
         });
         await using var worker = (await snipr.CreateNewWorkerAsync())
             .WithWebHostBuilder(host => host.ConfigureTestServices(services => services.AddSingleton(cosmos)));
+        var failedSaves = 0L;
+        using var errors = new MetricReader(worker.Services, ClickCounter.ErrorsMetric, (count, tags) =>
+        {
+            if (tags["step"] is "save")
+            {
+                Interlocked.Add(ref failedSaves, (long)count);
+            }
+        });
         worker.CreateClient();
         await outage.Noticed.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
+        Assert.True(ReadUnsavedAge(worker.Services) > 0);
 
         if (restartDuringOutage)
         {
@@ -87,6 +96,13 @@ public class ClickCounterTests(SniprFixture snipr)
         await WaitForClicksAsync(code, 3);
         await WaitUntilCaughtUpAsync();
         Assert.Equal(3, await CountAsync(code));
+        Assert.True(failedSaves > 0);
+        // Waiting, because other tests send clicks to the same stream.
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        while (ReadUnsavedAge(worker.Services) > 0)
+        {
+            await poll.WaitForNextTickAsync(CancellationToken);
+        }
     }
 
     [Fact]
@@ -125,6 +141,14 @@ public class ClickCounterTests(SniprFixture snipr)
         await totals.AddAsync(code, Today.AddDays(1), "0", [7], CancellationToken);
 
         Assert.Equal(3, await CountAsync(code));
+    }
+
+    private static double ReadUnsavedAge(IServiceProvider services)
+    {
+        var age = double.NaN;
+        using var metrics = new MetricReader(services, ClickCounter.UnsavedAgeMetric, (value, _) => age = value);
+        metrics.Observe();
+        return age;
     }
 
     private static string NewCode() => $"test{Guid.NewGuid():N}"[..16];

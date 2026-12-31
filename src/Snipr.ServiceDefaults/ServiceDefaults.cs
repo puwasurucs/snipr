@@ -26,7 +26,7 @@ public static class ServiceDefaults
 
         var openTelemetry = builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
-                .AddMeter(builder.Environment.ApplicationName)
+                .AddMeter("Snipr.*")
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())

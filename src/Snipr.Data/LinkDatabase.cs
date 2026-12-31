@@ -1,7 +1,9 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace Snipr.Data;
@@ -13,6 +15,9 @@ public static class LinkDatabase
     public const string Links = "links";
     public const string Idempotency = "idempotency";
     public const string Clicks = "clicks";
+
+    public const string DurationMetric = "snipr.database.duration";
+    public const string RequestUnitsMetric = "snipr.database.request_units";
 
     private const int NoExpiryUnlessSetOnItem = -1;
 
@@ -43,7 +48,11 @@ public static class LinkDatabase
             // Every replica shares this database. If it failed readiness, an outage would remove all of them at
             // once without bringing the database back.
             settings => settings.DisableHealthChecks = true,
-            (_, options) => options.UseSystemTextJsonSerializerWithOptions = JsonOptions);
+            (services, options) =>
+            {
+                options.UseSystemTextJsonSerializerWithOptions = JsonOptions;
+                options.CustomHandlers.Add(new DatabaseMetrics(services.GetRequiredService<IMeterFactory>()));
+            });
 
         return builder;
     }

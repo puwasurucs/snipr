@@ -20,7 +20,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Node.js 24](
 dotnet run --project src/Snipr.AppHost
 ```
 
-The first start takes longer while Aspire and the emulator are downloaded. The output links to a dashboard with logs, traces and health for each service.
+The first start takes longer while Aspire and the emulator are downloaded. The output links to a dashboard with logs, traces and health for each service. A second one, at <http://localhost:5104>, shows whether redirects meet their targets, and what is wrong when they do not.
 
 Open the web app at <http://localhost:5100>, or use the API. Create a link, then open the `shortUrl` from the response:
 
