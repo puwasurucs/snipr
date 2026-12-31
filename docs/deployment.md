@@ -20,9 +20,11 @@ By hand, with the owner's own login, because it hands out roles. GitHub must not
    az deployment sub what-if --name platform --location swedencentral --template-file infra/main.bicep --parameters budgetAmount=<amount> budgetEmail=<address> budgetStart=<yyyy-MM-01>
    ```
 
-3. Create the `production` environment on GitHub, **before the first release**. Azure trusts every job that uses this environment, and GitHub creates a missing one without any protection. In the repository settings, under Environments:
-   - add yourself as a required reviewer
+3. Check the `production` environment in the repository settings on GitHub, under Environments. It exists since 2026-12-31. Azure trusts every job that uses it, so it must still:
+   - require the owner's approval, with no bypass for administrators
    - allow only the branch `main`
+
+   If it was deleted, create it again **before the first release**: GitHub creates a missing one without any protection.
 
 4. Give the environment three secrets. They are identifiers, not passwords, but as secrets they stay out of the public logs:
 
