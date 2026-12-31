@@ -1,0 +1,28 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+extensions:
+  azure_auth:
+    managed_identity:
+      client_id: ${env:AZURE_CLIENT_ID}
+    scopes: [https://monitor.azure.com/.default]
+
+exporters:
+  otlp_http:
+    metrics_endpoint: ${env:METRICS_ENDPOINT}
+    logs_endpoint: ${env:LOGS_ENDPOINT}
+    traces_endpoint: ${env:TRACES_ENDPOINT}
+    auth:
+      authenticator: azure_auth
+
+service:
+  extensions: [azure_auth]
+  pipelines:
+    metrics: &pipeline
+      receivers: [otlp]
+      exporters: [otlp_http]
+    logs: *pipeline
+    traces: *pipeline

@@ -15,5 +15,6 @@ Each record states the problem, the options, the choice and what would make us c
 | [0009](0009-observability.md) | OpenTelemetry with sampling | Accepted |
 | [0010](0010-web-ui.md) | A static React app on its own hostname | Accepted |
 | [0011](0011-timeouts.md) | One time limit per request, no circuit breaker | Accepted |
+| [0012](0012-infrastructure.md) | Infrastructure in two templates, without keys | Accepted |
 
 "Accepted" means it is the working design. All of it is open to challenge in review.

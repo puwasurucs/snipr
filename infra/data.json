@@ -1,0 +1,89 @@
+{
+  "database": "snipr",
+  "containers": [
+    {
+      "id": "links",
+      "partitionKey": {
+        "paths": [
+          "/id"
+        ],
+        "kind": "Hash"
+      },
+      "defaultTtl": -1,
+      "indexingPolicy": {
+        "automatic": true,
+        "indexingMode": "Consistent",
+        "includedPaths": [],
+        "excludedPaths": [
+          {
+            "path": "/*"
+          }
+        ],
+        "compositeIndexes": [],
+        "spatialIndexes": [],
+        "vectorIndexes": [],
+        "fullTextIndexes": []
+      }
+    },
+    {
+      "id": "idempotency",
+      "partitionKey": {
+        "paths": [
+          "/id"
+        ],
+        "kind": "Hash"
+      },
+      "defaultTtl": 86400,
+      "indexingPolicy": {
+        "automatic": true,
+        "indexingMode": "Consistent",
+        "includedPaths": [],
+        "excludedPaths": [
+          {
+            "path": "/*"
+          }
+        ],
+        "compositeIndexes": [],
+        "spatialIndexes": [],
+        "vectorIndexes": [],
+        "fullTextIndexes": []
+      }
+    },
+    {
+      "id": "clicks",
+      "partitionKey": {
+        "paths": [
+          "/code"
+        ],
+        "kind": "Hash"
+      },
+      "indexingPolicy": {
+        "automatic": true,
+        "indexingMode": "Consistent",
+        "includedPaths": [],
+        "excludedPaths": [
+          {
+            "path": "/*"
+          }
+        ],
+        "compositeIndexes": [
+          [
+            {
+              "path": "/code",
+              "order": "ascending"
+            },
+            {
+              "path": "/day",
+              "order": "ascending"
+            }
+          ]
+        ],
+        "spatialIndexes": [],
+        "vectorIndexes": [],
+        "fullTextIndexes": []
+      }
+    }
+  ],
+  "hub": "clicks",
+  "partitionCount": 32
+}
