@@ -312,6 +312,7 @@ FakesAssemblies/
 .ntvs_analysis.dat
 node_modules/
 src/Snipr.Web/dist/
+src/Snipr.Links/wwwroot/
 test-results/
 
 # Visual Studio 6 build log

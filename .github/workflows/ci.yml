@@ -34,8 +34,21 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: src/Snipr.Web/package-lock.json
-      - run: npm ci && npm run lint && npm test
+      - run: npm ci && npm run lint && npm test && npm run build:links
         working-directory: src/Snipr.Web
       - run: dotnet build --configuration Release
       - run: dotnet test --no-build --configuration Release
       - run: dotnet format --verify-no-changes --no-restore
+      - run: |
+          for service in Redirect Links Analytics; do
+            dotnet publish "src/Snipr.$service" --no-build --configuration Release -t:PublishContainer
+          done
+      # Catches what the tests cannot: an image that does not start, or one without the web app. The page needs no
+      # database, so nothing listens at this address.
+      - run: |
+          docker run --detach --name links --publish 8080:8080 \
+            --env PublicBaseUrl=https://sho.rt \
+            --env ConnectionStrings__cosmos=https://localhost:1/ \
+            snipr-links
+          curl --silent --show-error --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/ \
+            | grep --fixed-strings 'content="https://sho.rt/"' || { docker logs links; exit 1; }
