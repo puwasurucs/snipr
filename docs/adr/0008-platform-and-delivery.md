@@ -8,6 +8,7 @@
 | **Minimal APIs** | Three endpoints; little per-request overhead | Controllers add structure this does not need |
 | **Aspire 17** | One command starts every service and emulator, with traces and logs in a dashboard | Docker Compose works, but we would wire up telemetry and connection settings ourselves |
 | **Bicep** | Native to Azure, no state file to store and protect | Terraform is better across clouds, which we do not need |
+| **Images built by the .NET SDK**, on the "chiseled" Ubuntu base | No Dockerfiles to maintain. The base has no shell or package manager and does not run as root, so there is less to patch and to attack | Dockerfiles give full control, which three plain ASP.NET Core services do not need. The smaller chiseled base has no culture data, and then encodes some international domain names wrongly, so those links would lead nowhere |
 | **GitHub Actions with OIDC** | Short-lived sign-in, no stored cloud secret | A stored service principal secret can leak and must be rotated |
 | **GitHub Flow with merge commits** | Only the latest `main` is released and no older version is maintained, so one permanent branch is enough. Merge commits keep each small commit for `git bisect` | A `development` branch adds a second branch to keep in sync. A branch per environment lets what is deployed drift from what was tested |
 | **xUnit v3 on Microsoft.Testing.Platform** | Current versions; fewer packages than the older runner | |

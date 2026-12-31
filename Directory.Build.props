@@ -7,5 +7,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- A newly published advisory must be visible, but must not break an unrelated build. -->
     <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <!-- No shell or package manager, and not root. "Extra" adds the culture data that international domain names need. -->
+    <ContainerFamily>noble-chiseled-extra</ContainerFamily>
   </PropertyGroup>
 </Project>

@@ -47,12 +47,19 @@ With the app running, this test goes through all the services, from creating a l
 SNIPR_URL=http://localhost:5100 npm test
 ```
 
+Build the container images, with the web app inside the Links image. This creates `snipr-redirect`, `snipr-links` and `snipr-analytics` in the local Docker:
+
+```bash
+(cd src/Snipr.Web && npm ci && npm run build:links)
+for service in Redirect Links Analytics; do dotnet publish src/Snipr.$service -t:PublishContainer; done
+```
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `src/Snipr.Redirect` | Resolves a code and redirects. The critical path |
-| `src/Snipr.Links` | Creates links and serves statistics |
+| `src/Snipr.Links` | Creates links and serves statistics and the web app |
 | `src/Snipr.Analytics` | Reads clicks from Event Hubs and saves daily totals |
 | `src/Snipr.Web` | The web app, in React |
 | `src/Snipr.Data` | The link and click models, and the database definition, shared by the services |
