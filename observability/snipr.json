@@ -190,7 +190,7 @@
     {
       "id": 4,
       "title": "Clicks lost",
-      "description": "In the selected period. Redirects still worked.",
+      "description": "In the selected period. Redirects still worked. Clicks that a crashed replica had not sent yet are not included.",
       "type": "stat",
       "gridPos": {
         "x": 14,
@@ -838,7 +838,7 @@
     {
       "id": 14,
       "title": "Worker errors",
-      "description": "read: the worker cannot get clicks from Event Hubs or its position from Blob Storage. save: it cannot write totals, and tries again.",
+      "description": "read: the worker cannot get clicks from Event Hubs or its position from Blob Storage. save: it cannot write totals to Cosmos DB or its position to Blob Storage, and tries again.",
       "type": "timeseries",
       "gridPos": {
         "x": 12,

@@ -1,7 +1,11 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
+using Azure;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Producer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
@@ -105,6 +109,51 @@ public class ClickCounterTests(SniprFixture snipr)
         }
     }
 
+    [Theory]
+    [InlineData(true, "read")]
+    [InlineData(false, "save")]
+    public async Task Should_CountEveryClickOnce_When_DependencyRecovers(bool isEventHubs, string failedStep)
+    {
+        var code = NewCode();
+        await using var proxy = new OutageProxy(isEventHubs ? snipr.EventHubs : snipr.Blobs);
+        await using var worker = await CreateWorkerAsync(isEventHubs, proxy.ConnectionString);
+        var noticed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var errors = new MetricReader(worker.Services, ClickCounter.ErrorsMetric, (count, tags) =>
+        {
+            if (count > 0 && tags["step"] is string step && step == failedStep)
+            {
+                noticed.TrySetResult();
+            }
+        });
+        worker.CreateClient();
+        await SendAsync(Event(code));
+        await WaitForClicksAsync(code, 1);
+
+        proxy.Stop();
+        await SendAsync(Event(code));
+        await noticed.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
+        await SendAsync(Event(code));
+        proxy.Start();
+
+        await WaitForClicksAsync(code, 3);
+        await WaitUntilCaughtUpAsync();
+        Assert.Equal(3, await CountAsync(code));
+    }
+
+    // Exiting is what makes the platform start it again.
+    [Theory]
+    [InlineData(true, typeof(SocketException))]
+    [InlineData(false, typeof(RequestFailedException))]
+    public async Task Should_Exit_When_StartedWithoutDependency(bool isEventHubs, Type cause)
+    {
+        await using var proxy = new OutageProxy(isEventHubs ? snipr.EventHubs : snipr.Blobs);
+        proxy.Stop();
+        await using var worker = await CreateWorkerAsync(isEventHubs, proxy.ConnectionString);
+
+        var exception = Assert.Throws<AggregateException>(() => worker.CreateClient());
+        Assert.IsType(cause, exception.InnerException);
+    }
+
     [Fact]
     public async Task Should_AddOnlyNewClicks_When_ReplayOverlapsSavedTotal()
     {
@@ -150,6 +199,14 @@ public class ClickCounterTests(SniprFixture snipr)
         metrics.Observe();
         return age;
     }
+
+    // The default waits suit an outage in production, and would only make a test slow.
+    private async Task<WebApplicationFactory<ClickCounter>> CreateWorkerAsync(bool isEventHubs, string connectionString) => isEventHubs
+        ? (await snipr.CreateNewWorkerAsync(eventHubs: connectionString)).WithWebHostBuilder(host => host
+            .UseSetting("Aspire:Azure:Messaging:EventHubs:EventProcessorClient:ClientOptions:RetryOptions:MaximumRetries", "0")
+            .UseSetting("Aspire:Azure:Messaging:EventHubs:EventProcessorClient:ClientOptions:LoadBalancingUpdateInterval", "00:00:01"))
+        : (await snipr.CreateNewWorkerAsync(blobs: connectionString)).WithWebHostBuilder(host =>
+            host.UseSetting("Aspire:Azure:Storage:Blobs:ClientOptions:Retry:MaxRetries", "0"));
 
     private static string NewCode() => $"test{Guid.NewGuid():N}"[..16];
 

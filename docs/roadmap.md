@@ -9,7 +9,7 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 | **2. Load baseline** (done) | k6 load test; decision not to cache ([ADR 0004](adr/0004-caching.md)) | Redirects are measured repeatably, and the risks of having no cache are written down | No |
 | **3. Analytics** (done) | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
 | **Web app** (done) | Create a link and see its clicks in the browser ([ADR 0010](adr/0010-web-ui.md)) | A browser test creates a link, follows it and sees the click | No |
-| **4. Resilience and observability** | Time limits ([ADR 0011](adr/0011-timeouts.md)), sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
+| **4. Resilience and observability** (done) | Time limits ([ADR 0011](adr/0011-timeouts.md)), sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
 | **5. Infrastructure as code** | Bicep, container images, deployment workflow | Templates compile and lint in CI; **nothing is deployed** | No |
 | **6. First deployment** | One zone-redundant region, smallest sizes, managed identities, no Front Door | Smoke tests pass; access keys are disabled; teardown is tested | **Approval** |
 | **7. Edge and cloud load test** | Front Door Premium, WAF, Private Link, a time-boxed load test | p95 under 50 ms at an agreed share of the target; the origin cannot be reached directly | **Approval** |
@@ -27,5 +27,5 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 
 - **Behaviour before infrastructure.** Phases 1 to 5 are free, and mistakes there take minutes to fix.
 - **Measure before optimising.** The baseline gave no latency reason to add a cache, so none was built.
-- **Failure tests before deployment.** The availability estimate assumes redirects survive without Event Hubs. That must be proven before relying on it.
+- **Failure tests before deployment.** The availability estimate assumes redirects survive without Event Hubs. Phase 4 proved it.
 - **Multi-region last.** It roughly doubles the bill and only helps once one region is solid. Until then the 99.99% target is **not** met.

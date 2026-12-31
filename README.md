@@ -4,7 +4,7 @@
 
 A URL shortener built to learn system design and cloud architecture, designed as if it were a real production system: 100 million new links a month, 100 reads per write, 99.99% available redirects.
 
-**Status:** phase 3 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day. A small web app does both.
+**Status:** phase 4 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day. Failures of every dependency have been tested, and a dashboard shows them. A small web app does both.
 
 ## Read the design
 

@@ -77,6 +77,8 @@ public sealed class SniprFixture : IAsyncLifetime
 
     public string EventHubs => $"{_eventHubs.GetConnectionString()};EntityPath={Click.HubName}";
 
+    public string Blobs => _azurite.GetConnectionString();
+
     public Container LinksContainer => Cosmos.GetContainer(LinkDatabase.Name, LinkDatabase.Links);
 
     public string CosmosConnectionString =>
@@ -116,13 +118,13 @@ public sealed class SniprFixture : IAsyncLifetime
             .WithWebHostBuilder(host => host.UseSetting($"ConnectionStrings:{Click.HubName}", eventHubs));
 
     /// <summary>A worker that has saved no position yet, so it reads every click from the beginning.</summary>
-    public async Task<WebApplicationFactory<ClickCounter>> CreateNewWorkerAsync()
+    public async Task<WebApplicationFactory<ClickCounter>> CreateNewWorkerAsync(string? eventHubs = null, string? blobs = null)
     {
         var checkpoints = $"checkpoints-{Guid.NewGuid():N}";
-        await new BlobContainerClient(_azurite.GetConnectionString(), checkpoints).CreateAsync();
+        await new BlobContainerClient(Blobs, checkpoints).CreateAsync();
         return Configure(new WebApplicationFactory<ClickCounter>()).WithWebHostBuilder(host => host
-            .UseSetting($"ConnectionStrings:{Click.HubName}", EventHubs)
-            .UseSetting("ConnectionStrings:blobs", _azurite.GetConnectionString())
+            .UseSetting($"ConnectionStrings:{Click.HubName}", eventHubs ?? EventHubs)
+            .UseSetting("ConnectionStrings:blobs", blobs ?? Blobs)
             .UseSetting("Aspire:Azure:Messaging:EventHubs:EventProcessorClient:BlobContainerName", checkpoints)
             .UseSetting("Window", "00:00:00.2"));
     }

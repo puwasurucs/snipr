@@ -214,7 +214,7 @@ Published SLAs: Front Door 99.99%, Container Apps 99.95%, Cosmos DB 99.99% in on
 
 - **One region cannot meet the target**, whatever the code does. Zone redundancy survives a datacentre failure but does not raise the Container Apps SLA.
 - **Two regions only just reach it.** Front Door alone uses the entire error budget. So 99.99% is an objective we measure ourselves against, not something Azure guarantees contractually.
-- Event Hubs is missing from the calculation on purpose. That is only valid if redirects really work without it, so the roadmap tests it by stopping it.
+- Event Hubs is missing from the calculation on purpose. That is only valid because redirects work without it, which is tested with Event Hubs stopped and with it frozen.
 
 The multi-region design runs redirects active-active, each region with its own Event Hubs, and Cosmos DB with **one write region**. With several write regions, two people could claim the same alias at the same moment and both be told they succeeded; Cosmos DB would later discard one. Losing the write region stops creation until failover but does not affect redirects.
 
@@ -227,14 +227,22 @@ The multi-region design runs redirects active-active, each region with its own E
 | Event Hubs down | None | Bounded buffer, then clicks are dropped and counted in a metric |
 | Worker down | None | Backlog waits in Event Hubs; default retention limits how long. The dashboard shows "No worker" |
 | Blob Storage down | None | The worker stops counting; the backlog waits in Event Hubs |
+| Event Hubs down while the worker runs | None | It tries again every 30 seconds, and continues at its saved position |
 | Worker starts while Event Hubs or Blob Storage is down | None | It exits, and the platform restarts it until they are back |
-| Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; buffered clicks are lost |
+| Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; up to about a second of its clicks are lost, and no metric can count those |
 | Popular link exceeds its partition's share: at most 7,000 RU/s at first, about 875 after a year | It and the other links in its partition are throttled | Accepted risk ([ADR 0004](adr/0004-caching.md)); alert on partition load, then add an in-process cache |
 | Scan of random codes | Every guess is a database read | Format check, rate limits |
-| Cosmos DB throttles (429) | Some redirects fail | The SDK retries within the 1 second, then 503; alert on sustained 429 |
+| Cosmos DB throttles (429) | Some redirects are slower or fail | The SDK retries within the 1 second, then 503; alert on sustained 429 |
 | Zone lost | Brief errors | Zone redundancy, minimum of 3 replicas |
 | Region lost | Down until phase 8, then failover | Front Door health probes and a second region |
 | Bad deployment | Possibly everything | Gradual revision traffic shift and rollback |
+
+Every failure that can happen on one machine has been provoked. Losing a zone or a region and a bad deployment need Azure, and the capacity of one partition cannot be measured on an emulator. Most of the others are tests that run on every change. Two needed real processes, on 2026-12-31:
+
+- **One of three replicas killed at 200 redirects a second:** all 5,001 redirects were answered, the slowest in 0.5 seconds. 23 clicks were lost. The local proxy hides the broken connections, so expect a few failed requests in Azure.
+- **Only random codes, 200 a second:** each guess cost 1 RU, the same as a real redirect, and was answered as fast. A scan therefore costs money before it hurts anyone, until it reaches the limits of the database. The rate limits that stop it arrive with Front Door in phase 7.
+
+Blob Storage was also frozen for 75 seconds in the running app, because a dependency that hangs causes no error for the first minutes. The delay on the dashboard rose, and all 7,501 clicks were counted within 12 seconds after it came back.
 
 Liveness checks never test a dependency. If they did, a database outage would make the platform restart every healthy replica and turn a partial failure into a full one.
 
