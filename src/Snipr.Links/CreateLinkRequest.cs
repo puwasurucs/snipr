@@ -56,7 +56,7 @@ public sealed record CreateLinkRequest(string? Url, string? Alias, DateTimeOffse
 
         if (!Uri.TryCreate(Url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
         {
-            error = "Must be an absolute http or https URL.";
+            error = "Must be a full link that starts with http:// or https://.";
         }
         else if (uri.UserInfo.Length > 0)
         {
