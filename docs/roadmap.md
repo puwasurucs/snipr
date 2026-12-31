@@ -10,7 +10,7 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 | **3. Analytics** (done) | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
 | **Web app** (done) | Create a link and see its clicks in the browser ([ADR 0010](adr/0010-web-ui.md)) | A browser test creates a link, follows it and sees the click | No |
 | **4. Resilience and observability** (done) | Time limits ([ADR 0011](adr/0011-timeouts.md)), sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
-| **5. Infrastructure as code** | Bicep ([ADR 0012](adr/0012-infrastructure.md)), container images, deployment workflow | Templates compile and lint in CI; **nothing is deployed** | No |
+| **5. Infrastructure as code** (done) | Bicep ([ADR 0012](adr/0012-infrastructure.md)), container images, deployment workflow | Templates compile and lint in CI; **nothing is deployed** | No |
 | **6. First deployment** | One zone-redundant region, smallest sizes, managed identities, no Front Door | Smoke tests pass; access keys are disabled; teardown is tested | **Approval** |
 | **7. Edge and cloud load test** | Front Door Premium, WAF, Private Link, a time-boxed load test | p95 under 50 ms at an agreed share of the target; the origin cannot be reached directly | **Approval** |
 | **8. Multi-region** | Second region, Cosmos DB read region, regional Event Hubs | Redirects survive a simulated region loss; the outage is measured | **Approval** |

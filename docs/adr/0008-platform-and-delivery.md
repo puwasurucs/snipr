@@ -13,6 +13,17 @@
 | **GitHub Flow with merge commits** | Only the latest `main` is released and no older version is maintained, so one permanent branch is enough. Merge commits keep each small commit for `git bisect` | A `development` branch adds a second branch to keep in sync. A branch per environment lets what is deployed drift from what was tested |
 | **xUnit v3 on Microsoft.Testing.Platform** | Current versions; fewer packages than the older runner | |
 
+## Releasing
+
+A release is started by hand and approved, because it costs money. [`docs/deployment.md`](../deployment.md) lists the steps.
+
+- **Only redirects move gradually.** They are the critical path, so a new version is tested without traffic, then gets 10%, then everything, and goes back automatically when it fails. Links and the worker switch at once when the new version is ready. A faulty one harms no redirect, and moving them gradually would double the steps.
+- **The gradual step says little while traffic is low.** The workflow adds 240 requests of its own, all for one link, so there is always something to measure. A fault that only affects other links goes unseen until there is real traffic.
+- **The workflow undoes a failed release, not the script that makes it.** GitHub kills a cancelled script before it can clean up.
+- **The rollback is tested in CI**, against fake commands. That proves the order of the steps, not that Azure accepts them.
+- **GitHub signs in as an identity that cannot hand out roles or change the database.** It can still replace the services, so whoever can release can read and change the links. The approval on the `production` environment protects that.
+- **The platform is created by hand.** It needs permission to hand out roles, which is too much to give to a public repository for something done rarely.
+
 ## Local development must never touch Azure
 
 Aspire can create real Azure resources with whatever Azure login it finds on the machine. Every Azure dependency in the app host must therefore run as an emulator or container (`RunAsEmulator`, `RunAsContainer`). Emulators exist for Cosmos DB and Event Hubs.

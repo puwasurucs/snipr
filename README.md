@@ -4,12 +4,13 @@
 
 A URL shortener built to learn system design and cloud architecture, designed as if it were a real production system: 100 million new links a month, 100 reads per write, 99.99% available redirects.
 
-**Status:** phase 4 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day. Failures of every dependency have been tested, and a dashboard shows them. A small web app does both.
+**Status:** phase 5 is complete, and nothing runs in Azure yet. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day. Failures of every dependency have been tested, and a dashboard shows them. A small web app does both. The Azure infrastructure and the release workflow are written but never used.
 
 ## Read the design
 
 - [Architecture](docs/architecture.md): requirements, capacity, API, data model, failure modes
 - [Decision records](docs/adr/README.md): what was chosen, what was rejected, and why
+- [Deployment](docs/deployment.md): create it in Azure, release, go back and delete it
 - [Roadmap](docs/roadmap.md): from a local MVP to multi-region
 
 ## Run it
@@ -65,7 +66,7 @@ for service in Redirect Links Analytics; do dotnet publish src/Snipr.$service -t
 | `src/Snipr.Data` | The link and click models, and the database definition, shared by the services |
 | `src/Snipr.ServiceDefaults` | Telemetry and health checks shared by the services |
 | `src/Snipr.AppHost` | Starts everything locally with Aspire |
-| `infra` | Bicep templates for Azure. Never deployed so far |
+| `infra` | Bicep templates for Azure and the scripts that roll out a release |
 | `tests` | Tests |
 
 ## License

@@ -25,6 +25,7 @@ An app cannot start before its image is in the registry, and the registry must e
 | Links | Read and write `links` and `idempotency`; read `clicks` |
 | Analytics | Receive clicks; read and write `clicks` and its positions |
 | Collector | Send telemetry |
+| GitHub, for releases | Push images, replace the apps and read the settings of the group |
 
 So a flaw in Redirect, the most exposed service, cannot change where a link leads. The identities are user-assigned: a system-assigned one only exists once the app does, which is too late to give it permission to fetch its image.
 

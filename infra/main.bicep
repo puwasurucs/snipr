@@ -55,3 +55,5 @@ module platform 'platform.bicep' = {
     location: location
   }
 }
+
+output releaseClientId string = platform.outputs.releaseClientId

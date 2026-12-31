@@ -44,7 +44,7 @@ Load tests, and the baseline to compare changes to the redirect path with: `docs
 
 - Warnings are errors. Package vulnerabilities stay visible as warnings: fix them, do not suppress them.
 - Container settings (partition key, TTL, indexing) are defined once, in `src/Snipr.Data/LinkDatabase.cs`. The app host and the tests both use them. The Bicep templates read `infra/data.json`; when a test says it differs, copy the content it prints.
-- Compiling Bicep (`bicep build`) needs no login. CI fails on any warning. `what-if` and `validate` contact Azure, so they need approval.
+- Compiling Bicep (`bicep build`) needs no login. CI fails on any warning. `what-if` and `validate` contact Azure, so they need approval. So does starting the `Deploy` workflow. Only the owner approves its run on GitHub; never approve it for them, and never loosen the `production` environment.
 - Tests: xUnit v3 with `Assert`, named `Should_Outcome_When_Condition`. Use Testcontainers or emulators for storage behaviour, not mocks.
 - Web app: take colours, shapes and type sizes from `src/Snipr.Web/src/theme.ts`, and let the API validate. See `docs/adr/0010-web-ui.md`.
 - Integration tests share the one `SniprFixture`, because starting an emulator costs far more than a test. Give each test its own codes instead of cleaning up, never sleep, and start any further container in parallel with the others.

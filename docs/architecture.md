@@ -232,7 +232,7 @@ The multi-region design runs redirects active-active, each region with its own E
 | Cosmos DB throttles (429) | Some redirects are slower or fail | The SDK retries within the 1 second, then 503; alert on sustained 429 |
 | Zone lost | Brief errors | Zone redundancy, minimum of 3 replicas |
 | Region lost | Down until phase 8, then failover | Front Door health probes and a second region |
-| Bad deployment | Possibly everything | Gradual revision traffic shift and rollback |
+| Bad deployment | At most 10% of redirects at first | Tested without traffic, then a gradual shift with automatic rollback ([deployment](deployment.md)) |
 
 Every failure that can happen on one machine has been provoked. Losing a zone or a region and a bad deployment need Azure, and the capacity of one partition cannot be measured on an emulator. Most of the others are tests that run on every change. Two needed real processes, on 2026-12-31:
 

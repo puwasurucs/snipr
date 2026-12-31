@@ -3,6 +3,9 @@
 @description('Tag of the three images to run, such as a commit hash. A tag that moves would make a rollback impossible.')
 param imageTag string
 
+@description('Revision of the redirect service that has the traffic now. Empty for the first deployment.')
+param redirectRevision string
+
 param location string = resourceGroup().location
 
 var data = loadJsonContent('data.json')
@@ -80,6 +83,7 @@ module redirect 'app.bicep' = {
     env: concat([database, clicks, { name: 'OTEL_SERVICE_NAME', value: 'redirect' }], telemetry)
     ingress: { external: true, port: 8080 }
     probes: probes
+    servingRevision: redirectRevision
     // One per zone, so that losing a zone leaves two running.
     minReplicas: 3
     maxReplicas: 10

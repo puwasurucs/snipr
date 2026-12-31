@@ -26,6 +26,10 @@ var blobContributor = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 )
+var registryPush = subscriptionResourceId(
+  'Microsoft.Authorization/roleDefinitions',
+  '8311e382-0749-4cb8-b61a-304f252e45ec'
+)
 var metricsPublisher = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   '3913510d-42f4-4e42-8a64-420c390055eb'
@@ -51,6 +55,39 @@ resource collector 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30'
   name: 'snipr-otel-collector'
   location: location
 }
+
+resource release 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: 'snipr-release'
+  location: location
+
+  // The numbers keep a renamed or recreated repository with the same name from being trusted.
+  resource github 'federatedIdentityCredentials' = {
+    name: 'github'
+    properties: {
+      issuer: 'https://token.actions.githubusercontent.com'
+      subject: 'repo:puwasurucs@69039497/snipr@1513358804:environment:production'
+      audiences: ['api://AzureADTokenExchange']
+    }
+  }
+}
+
+var releaseRoles = {
+  reader: 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+  containerAppsContributor: '358470bc-b998-42bd-ab17-a7e34c199c0f'
+  // Lets it give the apps their identities, and is also what allows it to run a deployment at all.
+  managedIdentityOperator: 'f1a07417-d97a-45cb-824c-7a7467783830'
+}
+
+resource releaseAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for role in items(releaseRoles): {
+    name: guid(resourceGroup().id, release.id, role.value)
+    properties: {
+      principalId: release.properties.principalId
+      principalType: 'ServicePrincipal'
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role.value)
+    }
+  }
+]
 
 var principals = {
   redirect: redirect.properties.principalId
@@ -80,6 +117,16 @@ resource pull 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
     }
   }
 ]
+
+resource push 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, release.id, registryPush)
+  scope: registry
+  properties: {
+    principalId: release.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: registryPush
+  }
+}
 
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2026-03-15' = {
   name: 'snipr-${suffix}'
@@ -429,3 +476,5 @@ resource sendTelemetry 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     roleDefinitionId: metricsPublisher
   }
 }
+
+output releaseClientId string = release.properties.clientId
