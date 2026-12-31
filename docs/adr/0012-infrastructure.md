@@ -37,12 +37,35 @@ So a flaw in Redirect, the most exposed service, cannot change where a link lead
 ## Smallest sizes that keep the design
 
 - **Redirect has three replicas; the others start with one.** Losing Links or the worker briefly, while a replica starts in another zone, is acceptable. Losing redirects is not.
-- **Each container of the database has the smallest autoscale maximum**, 1,000 RU/s, and idles at 100.
+- **Each container of the database has the smallest autoscale maximum**, 1,000 RU/s, and idles at 100. The account uses the permanent free tier, which covers the first 1,000 RU/s and 25 GB. That is everything while traffic is low, and saves about $26 a month then.
 - **Event Hubs has one throughput unit and does not grow by itself.** Automatic growth never shrinks again. One unit takes 1,000 clicks a second; more are dropped and counted.
 - **Clicks are kept for 7 days**, the longest Standard allows and at no extra charge. The worker can be down that long.
 - **Log Analytics stops at 0.3 GB a day**, so a logging mistake costs at most about $12 a month. After that, logs and traces are missing until the next day; metrics are not affected.
 
 The scaling thresholds are guesses until the load test in phase 7.
+
+## Region: Sweden Central
+
+It ties for the lowest price among the 40 regions with availability zones, and offers every service we need. Distance to the users matters more than the small differences in price, so choose again if most of them turn out to be far from Europe. Moving later means creating everything again and copying the data.
+
+List prices from December 2026, in US dollars a month, without tax and with the free database tier:
+
+| Region | Quiet | Always active | Busy |
+|---|---|---|---|
+| **Sweden Central** | **88** | **167** | **366** |
+| North Europe, Germany West Central, Poland Central | 88 | 167 | 365 to 366 |
+| East US, West US 3 | 88 | 167 | 363 |
+| Central India | 88 | 167 | 392 |
+| France Central | 88 | 167 | 409 |
+| West Europe, UK South, Italy North, Spain Central | 100 | 213 | 411 to 415 |
+
+- **Quiet:** hardly any traffic, and Azure charges the replicas its lower idle rate.
+- **Always active:** the same, but the replicas never count as idle, for example because they keep sending telemetry.
+- **Busy:** the database at its maximum all month, 30 million requests and the most logs the daily limit allows, without extra replicas.
+
+Outgoing data, stored data and the charge per event are not included.
+
+Austria East, Belgium Central, Denmark East, India South Central and Qatar Central have no Azure Monitor workspace. Israel Central and UAE North are [excluded from OpenTelemetry ingestion](https://learn.microsoft.com/azure/azure-monitor/containers/kubernetes-open-protocol#limitations), at least for Kubernetes.
 
 ## Rejected
 
@@ -64,4 +87,4 @@ A compiler checks names and types. The first deployment must still show that:
 
 What could be tested without Azure was. The three images and the collector ran against a fake identity service: each asked for a token with its own identity for the right services, and logs, metrics and traces left the collector signed in.
 
-Sources: [zone redundancy](https://learn.microsoft.com/azure/reliability/reliability-container-apps), [network](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks), [scaling with an identity](https://learn.microsoft.com/azure/container-apps/scale-app), [Cosmos DB roles](https://learn.microsoft.com/azure/cosmos-db/reference-data-plane-security)
+Sources: [zone redundancy](https://learn.microsoft.com/azure/reliability/reliability-container-apps), [network](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks), [scaling with an identity](https://learn.microsoft.com/azure/container-apps/scale-app), [free tier](https://learn.microsoft.com/azure/cosmos-db/free-tier), [prices](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices), [Cosmos DB roles](https://learn.microsoft.com/azure/cosmos-db/reference-data-plane-security)

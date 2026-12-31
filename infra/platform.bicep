@@ -87,6 +87,8 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2026-03-15' = {
   kind: 'GlobalDocumentDB'
   properties: {
     databaseAccountOfferType: 'Standard'
+    // Can only be chosen at creation, and by one account per subscription: a second one fails to deploy.
+    enableFreeTier: true
     locations: [
       {
         locationName: location
