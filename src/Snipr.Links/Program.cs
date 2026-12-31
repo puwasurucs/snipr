@@ -25,6 +25,8 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddSingleton<GenerateCode>(() => RandomNumberGenerator.GetString(
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", CodeLength));
 builder.Services.AddSingleton<LinkCreator>();
+builder.Services.AddSingleton<LinkReader>();
+builder.Services.AddSingleton<LinkStatistics>();
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -85,5 +87,11 @@ app.MapPost("/api/links", async (
             return Results.Created(shortUrl, new { code = link.Id, shortUrl, link.Url, link.ExpiresAt });
     }
 }).RequireRateLimiting(CreationLimit);
+
+// Also answers for an expired or disabled link: it no longer redirects, but its clicks still happened.
+app.MapGet("/api/links/{code}/stats", async (string code, LinkReader links, LinkStatistics statistics, CancellationToken cancellationToken) =>
+    ShortCode.IsValid(code) && await links.FindAsync(code, cancellationToken) is { } link
+        ? Results.Ok(await statistics.GetAsync(link, DateTimeOffset.UtcNow, cancellationToken))
+        : Results.NotFound());
 
 app.Run();

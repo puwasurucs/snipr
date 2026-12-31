@@ -33,7 +33,7 @@ So **analytics are approximate by design**: a crash loses what is in the buffer,
 **Consuming.** A worker groups clicks in memory for a time window, updates counters, then records its position (a checkpoint). If it crashes before the checkpoint, the events are delivered again. To avoid counting them twice, each counter document belongs to one stream partition and stores the last sequence number applied:
 
 ```json
-{ "id": "launch|2026-12-27|p07", "code": "launch", "clicks": 1204, "lastSequence": 88213377 }
+{ "id": "launch|2026-12-27|p07", "code": "launch", "day": "2026-12-27", "clicks": 1204, "lastSequence": 88213377 }
 ```
 
 Sequence numbers only increase within a partition, so the worker ignores anything at or below `lastSequence`. The count and the number are written together with an ETag check, so a replay or two workers briefly holding the same partition cannot double count. This does not catch a batch that was *sent* twice, because each copy has its own sequence numbers. There is no separate store of processed event IDs.
@@ -53,7 +53,10 @@ Sequence numbers only increase within a partition, so the worker ignores anythin
 - **The window controls the cost.** Popular links combine well; rarely clicked ones cost a full update each. Start at one minute, measure, then lengthen it.
 - **Clicks need their own throughput in Azure.** Sharing one emulator with the worker made redirects miss their target, and separate emulators fixed it.
 - **Saving one at a time may be too slow in Azure.** At about 10 ms per total, 32 partitions save roughly 3,200 a second, against 3,860 clicks a second on average and few repeats among rarely clicked links. Measure it in phase 7, and save several at a time if the worker falls behind.
-- Nothing deletes old totals yet. If an expired alias is claimed again, the new link would show the old one's clicks unless the statistics endpoint leaves out days before the link was created.
+- **Statistics cover at most 30 days.** A link adds up to 32 documents a day and can live for 10 years, so an all-time total would make each request read more and more. If one is needed, keep it in a document of its own.
+- **Days before the link was created are left out**, because an expired alias can be claimed again. Its previous link stopped redirecting at least 30 days earlier, so the two never share a day. If the Redirect clock runs slightly behind, the first clicks on a link created just after midnight UTC can fall on the day before and stay hidden.
+- **Check the index in the first Azure deployment.** The emulator does not prove that the statistics query uses it, or what a request costs.
+- Nothing deletes old totals yet.
 - Events carry only the code and the time. No IP address. Referrer host and device class are added when a statistic uses them: until then they would be personal data collected for nothing.
 
 ## Reconsider when

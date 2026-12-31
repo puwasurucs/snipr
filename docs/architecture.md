@@ -94,7 +94,7 @@ They live in one repository and share one database account. The services do not 
 | Method and path | Purpose | Responses |
 |---|---|---|
 | `POST /api/links` | Create a link | 201, 400 invalid, 409 alias taken, 422 key reused for another request, 429 |
-| `GET /api/links/{code}/stats` | Aggregate clicks | 200, 404 |
+| `GET /api/links/{code}/stats` | Clicks per UTC day, for at most the last 30 days | 200, 404 |
 | `GET` or `HEAD /{code}` | Redirect | 302, 404 unknown, 410 expired or disabled |
 | `GET /health`, `GET /alive` | Readiness, liveness | 200, 503. For the platform; not routed from Front Door |
 
@@ -111,6 +111,15 @@ Location: https://<host>/launch
 
 { "code": "launch", "shortUrl": "https://<host>/launch", "url": "https://example.com/a/long/path", "expiresAt": "2027-03-01T00:00:00Z" }
 ```
+
+```http
+GET /api/links/launch/stats
+
+200 OK
+{ "code": "launch", "from": "2026-12-26", "clicks": 1204, "days": [{ "day": "2026-12-27", "clicks": 1100 }, { "day": "2026-12-28", "clicks": 104 }] }
+```
+
+`clicks` covers only the days since `from`, and days without clicks are left out. Expired and disabled links still have statistics.
 
 **Validation:** absolute `http` or `https` URLs only, at most 2,048 characters, no embedded credentials, and not pointing back at Snipr (redirect loops). The URL is stored in ASCII form, because it is returned in a header. Expiry is at most 10 years ahead. Aliases are 4–32 characters of `[A-Za-z0-9_-]`, excluding reserved words such as `health`. Codes are case-sensitive.
 

@@ -7,7 +7,7 @@ One phase at a time, each reviewed before the next begins. Each phase ends with 
 | **0. Foundation** (done) | Repository, design, skeleton, CI | CI is green and both services start locally | No |
 | **1. Local MVP** (done) | Create and redirect on the Cosmos DB emulator; URL validation, aliases, expiry, idempotency keys, creation limit | Integration tests cover duplicate aliases, retried creates and expired links | No |
 | **2. Load baseline** (done) | k6 load test; decision not to cache ([ADR 0004](adr/0004-caching.md)) | Redirects are measured repeatably, and the risks of having no cache are written down | No |
-| **3. Analytics** | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
+| **3. Analytics** (done) | Click buffer, Event Hubs emulator, worker, stats endpoint | Replayed events do not change totals; redirects work with Event Hubs stopped | No |
 | **4. Resilience and observability** | Timeouts, circuit breakers, sampling, dashboards, failure tests | Every local row in the failure table has been provoked and observed | No |
 | **5. Infrastructure as code** | Bicep, container images, deployment workflow | Templates compile and lint in CI; **nothing is deployed** | No |
 | **6. First deployment** | One zone-redundant region, smallest sizes, managed identities, no Front Door | Smoke tests pass; access keys are disabled; teardown is tested | **Approval** |
