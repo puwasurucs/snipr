@@ -5,4 +5,8 @@
     <ProjectReference Include="../Snipr.ServiceDefaults/Snipr.ServiceDefaults.csproj" />
   </ItemGroup>
 
+  <Target Name="RequireWebApp" BeforeTargets="PrepareForPublish">
+    <Error Condition="!Exists('wwwroot/index.html')" Text="The web app is not built. Run 'npm run build:links' in src/Snipr.Web first, then build this project again." />
+  </Target>
+
 </Project>

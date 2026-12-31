@@ -59,11 +59,9 @@ At this scale, **per-request charges and logs dominate, not the database**. A le
 flowchart LR
     user([Client]) --> fd[Front Door Premium<br/>TLS, WAF, rate limits, failover]
 
-    web[Web app<br/>static files]
-
     subgraph region[Region, zone redundant]
         redirect[Redirect service<br/>GET /code]
-        links[Links service<br/>create, stats]
+        links[Links service<br/>create, stats, web app]
         worker[Analytics worker]
         hub[[Event Hubs]]
         cosmosLinks[(Cosmos DB<br/>links)]
@@ -71,9 +69,8 @@ flowchart LR
         positions[(Blob Storage<br/>worker positions)]
     end
 
-    fd -->|"app host"| web
-    fd -->|"/*"| redirect
-    fd -->|"/api/*"| links
+    fd -->|"short link host"| redirect
+    fd -->|"app host"| links
     redirect -->|lookup| cosmosLinks
     redirect -.->|best effort| hub
     links --> cosmosLinks
@@ -82,7 +79,7 @@ flowchart LR
     worker --> positions
 ```
 
-The web app is static files on its own hostname, so it can neither slow down a redirect nor take a name a short link could use ([ADR 0010](adr/0010-web-ui.md)).
+The web app is static files that the Links service serves on its own hostname, so it can neither slow down a redirect nor take a name a short link could use ([ADR 0010](adr/0010-web-ui.md)).
 
 There are three workloads because they differ in how they scale and how they may fail, not because there are three nouns in the domain:
 

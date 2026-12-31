@@ -62,6 +62,7 @@ app.UseStatusCodePages();
 app.UseRequestTimeouts();
 app.UseRateLimiter();
 app.MapDefaultEndpoints();
+app.MapWebApp(publicBaseUrl);
 
 app.MapPost("/api/links", async (
     CreateLinkRequest request,
