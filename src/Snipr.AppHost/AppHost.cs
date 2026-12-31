@@ -51,6 +51,35 @@ builder.AddViteApp("web", "../Snipr.Web")
     .WithEnvironment("VITE_PUBLIC_BASE_URL", redirect.GetEndpoint("http"))
     .WaitFor(creation);
 
+var prometheus = builder.AddContainer("prometheus", "prom/prometheus", "v3.17.0")
+    .WithArgs(
+        "--config.file=/etc/prometheus/prometheus.yml",
+        "--storage.tsdb.path=/prometheus",
+        "--web.enable-otlp-receiver")
+    .WithHttpEndpoint(targetPort: 9090);
+
+builder.AddContainer("grafana", "grafana/grafana", "13.4.1")
+    .WithBindMount("../../observability/datasource.yaml", "/etc/grafana/provisioning/datasources/snipr.yaml", isReadOnly: true)
+    .WithBindMount("../../observability/dashboards.yaml", "/etc/grafana/provisioning/dashboards/snipr.yaml", isReadOnly: true)
+    .WithBindMount("../../observability/snipr.json", "/var/lib/grafana/dashboards/snipr.json", isReadOnly: true)
+    .WithEnvironment("GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH", "/var/lib/grafana/dashboards/snipr.json")
+    .WithEnvironment("GF_AUTH_ANONYMOUS_ENABLED", "true")
+    .WithEnvironment("GF_AUTH_DISABLE_LOGIN_FORM", "true")
+    .WithEnvironment("GF_AUTH_BASIC_ENABLED", "false")
+    .WithEnvironment("GF_ANALYTICS_REPORTING_ENABLED", "false")
+    .WithEnvironment("GF_ANALYTICS_CHECK_FOR_UPDATES", "false")
+    .WithEnvironment("GF_PLUGINS_PREINSTALL_DISABLED", "true")
+    .WithEnvironment("PROMETHEUS_URL", prometheus.GetEndpoint("http"))
+    .WithHttpEndpoint(port: 5104, targetPort: 3000);
+
+// The Aspire dashboard keeps the logs and traces. It shows one metric at a time and cannot calculate a success rate.
+foreach (var service in new[] { redirect, creation, analytics })
+{
+    service
+        .WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", ReferenceExpression.Create($"{prometheus.GetEndpoint("http")}/api/v1/otlp/v1/metrics"))
+        .WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "http/protobuf");
+}
+
 if (builder.Configuration.GetValue<bool>("LoadTest"))
 {
 #if DEBUG
