@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Azure.Cosmos;
@@ -46,6 +47,14 @@ public static class LinkDatabase
 
         return builder;
     }
+
+    /// <summary>The status for a failed request. Being overloaded or unreachable passes, so it is not reported as a bug in the service.</summary>
+    public static int StatusCodeFor(Exception exception) =>
+        (int)(exception is CosmosException { StatusCode: HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or HttpStatusCode.ServiceUnavailable }
+                // The client's first connection fails with this one instead.
+                or HttpRequestException
+            ? HttpStatusCode.ServiceUnavailable
+            : HttpStatusCode.InternalServerError);
 
     // Items are only ever read by ID, so indexing other properties would make each write dearer for nothing.
     private static ContainerProperties PointReadOnly(string name, int defaultTimeToLive) => new(name, "/id")
