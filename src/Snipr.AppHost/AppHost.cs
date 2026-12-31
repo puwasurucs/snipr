@@ -45,6 +45,12 @@ var analytics = builder.AddDotnetProject("analytics", "../Snipr.Analytics/Snipr.
     .WaitFor(clicks)
     .WaitFor(checkpoints);
 
+builder.AddViteApp("web", "../Snipr.Web")
+    .WithEndpoint("http", endpoint => endpoint.Port = 5100)
+    .WithEnvironment("LINKS_URL", creation.GetEndpoint("http"))
+    .WithEnvironment("VITE_PUBLIC_BASE_URL", redirect.GetEndpoint("http"))
+    .WaitFor(creation);
+
 if (builder.Configuration.GetValue<bool>("LoadTest"))
 {
 #if DEBUG
