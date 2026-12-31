@@ -178,6 +178,28 @@ public class CreateLinkTests(SniprFixture snipr)
     }
 
     [Fact]
+    public async Task Should_LimitEachClientAlone_When_RequestsComeThroughProxy()
+    {
+        await using var service = snipr.CreateLinksService(createsPerMinute: 1)
+            .WithWebHostBuilder(host => host.UseSetting("FORWARDEDHEADERS_ENABLED", "true"));
+
+        // The proxy adds the last address. The client can write any other, and must not get a new limit that way.
+        var first = await CreateFromAsync("203.0.113.1");
+        var pretending = await CreateFromAsync("198.51.100.7, 203.0.113.1");
+        var other = await CreateFromAsync("203.0.113.2");
+
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.TooManyRequests, HttpStatusCode.Created], [first, pretending, other]);
+
+        async Task<HttpStatusCode> CreateFromAsync(string forwardedFor)
+        {
+            using var client = service.CreateClient();
+            client.DefaultRequestHeaders.Add("X-Forwarded-For", forwardedFor);
+            using var response = await PostAsync(new { url = Url }, client: client);
+            return response.StatusCode;
+        }
+    }
+
+    [Fact]
     public async Task Should_ReturnBadRequest_When_RequestIsInvalid()
     {
         using var invalidUrl = await PostAsync(new { url = "javascript:alert(1)" });

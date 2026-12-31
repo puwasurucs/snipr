@@ -65,6 +65,7 @@ for service in Redirect Links Analytics; do dotnet publish src/Snipr.$service -t
 | `src/Snipr.Data` | The link and click models, and the database definition, shared by the services |
 | `src/Snipr.ServiceDefaults` | Telemetry and health checks shared by the services |
 | `src/Snipr.AppHost` | Starts everything locally with Aspire |
+| `infra` | Bicep templates for Azure. Never deployed so far |
 | `tests` | Tests |
 
 ## License

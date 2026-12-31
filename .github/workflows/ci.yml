@@ -52,3 +52,14 @@ jobs:
             snipr-links
           curl --silent --show-error --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/ \
             | grep --fixed-strings 'content="https://sho.rt/"' || { docker logs links; exit 1; }
+      # Pinned, so that a new compiler with new warnings cannot break an unrelated change. The compiler only reports a
+      # wrong property as a warning, and has no option to fail on one.
+      - run: |
+          curl --silent --show-error --fail --location --output bicep \
+            https://github.com/Azure/bicep/releases/download/v0.44.1/bicep-linux-x64
+          echo "e17dc9a9888184886bb0c0051a3230b83b19f342749999f707bc571c3dfd2f45  bicep" | sha256sum --check
+          chmod +x bicep
+          for template in infra/main.bicep infra/apps.bicep; do
+            ./bicep build "$template" --stdout 2>&1 > /dev/null | tee --append diagnostics
+          done
+          test ! -s diagnostics

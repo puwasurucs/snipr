@@ -7,6 +7,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Snipr.Data;
 using Xunit;
@@ -55,6 +56,16 @@ public class TelemetryTests(SniprFixture snipr)
 
         // The upper limit is wide because tracing is process-wide, so services of other tests, which keep more, add to it.
         Assert.InRange(traces.Count, 1, 400);
+    }
+
+    [Fact]
+    public async Task Should_NameTheReplica_When_SendingTelemetry()
+    {
+        await using var service = snipr.CreateRedirectService(snipr.EventHubs);
+
+        var resource = service.Services.GetRequiredService<MeterProvider>().GetResource();
+
+        Assert.Contains(resource.Attributes, attribute => attribute is { Key: "service.instance.id", Value: string { Length: > 0 } });
     }
 
     [Theory]

@@ -49,8 +49,8 @@ builder.Services.AddRateLimiter(limiter =>
         return ValueTask.CompletedTask;
     };
 
-    // Counts per replica, so the effective limit is this times the replica count. It trusts the socket address,
-    // which is the proxy's own address when one sits in front.
+    // Counts per replica, so the effective limit is this times the replica count. Behind a proxy, the address is only
+    // the client's own if ASPNETCORE_FORWARDEDHEADERS_ENABLED is set.
     limiter.AddPolicy(CreationLimit, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = createsPerMinute, Window = TimeSpan.FromMinutes(1) }));

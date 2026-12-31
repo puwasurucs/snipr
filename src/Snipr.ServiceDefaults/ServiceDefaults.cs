@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace Snipr.ServiceDefaults;
@@ -25,6 +26,11 @@ public static class ServiceDefaults
         });
 
         var openTelemetry = builder.Services.AddOpenTelemetry()
+            // Without its own ID, every replica writes to the same time series and their counters overwrite each other.
+            // The environment comes last because Aspire sets an ID there for replicas that share a machine.
+            .ConfigureResource(resource => resource
+                .AddAttributes([new("service.instance.id", Environment.MachineName)])
+                .AddEnvironmentVariableDetector())
             .WithMetrics(metrics => metrics
                 .AddMeter("Snipr.*")
                 .AddAspNetCoreInstrumentation()
