@@ -11,6 +11,9 @@ param registryName string = ''
 @description('Leave out for an app that nothing calls.')
 param ingress { external: bool, port: int }?
 
+@description('Revision that keeps all traffic until the new one is tested. Empty when there is none yet. Leave out to switch as soon as the new one is ready.')
+param servingRevision string?
+
 param minReplicas int = 1
 param maxReplicas int = 1
 param scaleRule resourceInput<'Microsoft.App/containerApps@2026-01-01'>.properties.template.scale.rules[*]?
@@ -39,6 +42,7 @@ resource app 'Microsoft.App/containerApps@2026-01-01' = {
     environmentId: environment.id
     workloadProfileName: 'Consumption'
     configuration: {
+      activeRevisionsMode: servingRevision == null ? 'Single' : 'Multiple'
       registries: empty(registryName)
         ? []
         : [
@@ -54,6 +58,9 @@ resource app 'Microsoft.App/containerApps@2026-01-01' = {
             targetPort: ingress!.port
             // Calls between apps stay inside the environment and have no certificate.
             allowInsecure: !ingress!.external
+            traffic: empty(servingRevision)
+              ? [{ latestRevision: true, weight: 100 }]
+              : [{ revisionName: servingRevision!, weight: 100 }]
           }
     }
     template: {

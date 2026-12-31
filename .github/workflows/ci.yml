@@ -63,3 +63,4 @@ jobs:
             ./bicep build "$template" --stdout 2>&1 > /dev/null | tee --append diagnostics
           done
           test ! -s diagnostics
+      - run: shellcheck infra/*.sh && infra/roll-out.test.sh

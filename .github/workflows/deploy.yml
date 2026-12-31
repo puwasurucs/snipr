@@ -1,0 +1,71 @@
+name: Deploy
+
+# Only by hand: a deployment costs money.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full hash of a commit on main. Empty for the latest. Choose an older one to roll back.
+
+permissions:
+  contents: read
+  id-token: write
+
+# Never cancelled, because half a rollout leaves two versions running.
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Azure only trusts this environment, and its settings on GitHub decide who may use it: see docs/deployment.md.
+    environment: production
+    steps:
+      # Actions are pinned to a commit because a tag can be moved to different code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Anyone can add a commit to this repository through a fork, and it can then be checked out by its hash.
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci && npm run build:links
+        working-directory: src/Snipr.Web
+      - run: dotnet build --configuration Release
+      - uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - run: |
+          registry=$(az acr list --resource-group snipr --query '[0].name' --output tsv)
+          az acr login --name "$registry"
+          for service in Redirect Links Analytics; do
+            dotnet publish "src/Snipr.$service" --no-build --configuration Release -t:PublishContainer \
+              -p:ContainerRegistry="$registry.azurecr.io" -p:ContainerImageTag="$(git rev-parse HEAD)"
+          done
+      # Another version than in ci.yml could reject templates that passed there.
+      - run: az bicep install --version v0.44.1
+      # The revision with the most traffic, because an interrupted release can leave two. Listing the apps instead of
+      # asking for this one keeps "does not exist yet" apart from a failed call.
+      - id: serving
+        run: |
+          revision=$(az containerapp list --resource-group snipr --output tsv --query \
+            "[?name=='redirect'].[sort_by(properties.configuration.ingress.traffic[?weight > \`0\`], &weight)[-1].revisionName || properties.latestRevisionName]")
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - run: infra/roll-out.sh "$(git rev-parse HEAD)" "$SERVING"
+        # Shorter than the job's limit, so that there is time left to undo it.
+        timeout-minutes: 35
+        env:
+          SERVING: ${{ steps.serving.outputs.revision }}
+      - if: (failure() || cancelled()) && steps.serving.outputs.revision
+        run: infra/give-traffic.sh "$SERVING"
+        env:
+          SERVING: ${{ steps.serving.outputs.revision }}
