@@ -16,7 +16,7 @@ test('creates a link, follows it and sees the click', async ({ page, request }) 
   const shortLink = page.getByText(new RegExp(`/${alias}$`));
   await expect(shortLink).toBeVisible();
 
-  const followed = await request.get(`http://${await shortLink.innerText()}`, { maxRedirects: 0 });
+  const followed = await request.get(`${new URL(page.url()).protocol}//${await shortLink.innerText()}`, { maxRedirects: 0 });
   expect(followed.status()).toBe(302);
   expect(followed.headers().location).toBe('https://example.com/');
 
