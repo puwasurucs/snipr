@@ -24,7 +24,7 @@ public class DatabaseOutageTests(SniprFixture snipr)
     public async Task Should_FailFastAndRecover_When_DatabaseStopsAnswering()
     {
         var code = await snipr.StoreLinkAsync();
-        await using var proxy = new DatabaseProxy(snipr.CosmosConnectionString);
+        await using var proxy = new OutageProxy(snipr.CosmosConnectionString);
         await using var service = snipr.CreateRedirectService(snipr.EventHubs)
             .WithWebHostBuilder(host => host.UseSetting(CosmosSetting, proxy.ConnectionString));
         using var client = CreateClient(service);
@@ -50,7 +50,7 @@ public class DatabaseOutageTests(SniprFixture snipr)
     [InlineData(true)]
     public async Task Should_FailFast_When_DatabaseIsUnreachable(bool refusesConnections)
     {
-        await using var proxy = new DatabaseProxy(snipr.CosmosConnectionString);
+        await using var proxy = new OutageProxy(snipr.CosmosConnectionString);
         await using var redirect = snipr.CreateRedirectService(snipr.EventHubs)
             .WithWebHostBuilder(host => host.UseSetting(CosmosSetting, proxy.ConnectionString));
         await using var links = snipr.CreateLinksService()
@@ -117,6 +117,29 @@ public class DatabaseOutageTests(SniprFixture snipr)
         Assert.Equal(expected, await GetStatusAsync(linksClient, "/api/links/code/stats"));
     }
 
+    [Theory]
+    [InlineData(1, HttpStatusCode.Found)]
+    [InlineData(int.MaxValue, HttpStatusCode.ServiceUnavailable)]
+    public async Task Should_RetryOnlyWithinTheLimit_When_DatabaseThrottles(int times, HttpStatusCode expected)
+    {
+        var code = await snipr.StoreLinkAsync();
+        using var throttle = new Throttle(code, times);
+        using var http = new HttpClient(throttle);
+        using var cosmos = new CosmosClient(snipr.CosmosConnectionString, new CosmosClientOptions
+        {
+            ConnectionMode = ConnectionMode.Gateway,
+            UseSystemTextJsonSerializerWithOptions = LinkDatabase.JsonOptions,
+            HttpClientFactory = () => http,
+        });
+        await using var service = snipr.CreateRedirectService(snipr.EventHubs)
+            .WithWebHostBuilder(host => host.ConfigureTestServices(services => services.AddSingleton(cosmos)));
+        using var client = CreateClient(service);
+
+        Assert.Equal(expected, await GetStatusAsync(client, $"/{code}"));
+        // The database client also gives up by itself, but only after more attempts than this. Fewer means that the limit ended it.
+        Assert.InRange(throttle.Attempts, 2, 9);
+    }
+
     [Fact]
     public async Task Should_StopWaiting_When_DatabaseClientIgnoresCancellation()
     {
@@ -171,6 +194,30 @@ public class DatabaseOutageTests(SniprFixture snipr)
             UseSystemTextJsonSerializerWithOptions = LinkDatabase.JsonOptions,
             CustomHandlers = { new Answer(answer) },
         });
+
+    // Below the database client, so that its own retries are part of the test.
+    private sealed class Throttle(string code, int times) : DelegatingHandler(
+        new HttpClientHandler { ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator })
+    {
+        private int _attempts;
+
+        public int Attempts => _attempts;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (!request.RequestUri!.AbsolutePath.EndsWith(code) || Interlocked.Increment(ref _attempts) > times)
+            {
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                RequestMessage = request,
+                Content = JsonContent.Create(new { code = "429", message = "Request rate is large" }),
+                Headers = { { "x-ms-retry-after-ms", "150" } },
+            });
+        }
+    }
 
     private sealed class Answer(Func<RequestMessage, Func<Task<ResponseMessage>>, Task<ResponseMessage>> answer) : RequestHandler
     {
