@@ -2,10 +2,25 @@ using Snipr.Data;
 using Snipr.Redirect;
 using Snipr.ServiceDefaults;
 
+// Twenty times the p95 target. Longer would let requests pile up while the database is slow: see docs/adr/0011-timeouts.md.
+var redirectTimeout = TimeSpan.FromSeconds(1);
+var warmUpTimeout = TimeSpan.FromSeconds(10);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddLinkDatabase();
 builder.Services.AddProblemDetails();
+builder.Services.AddRequestTimeouts(options => options.DefaultPolicy = new()
+{
+    Timeout = redirectTimeout,
+    TimeoutStatusCode = StatusCodes.Status503ServiceUnavailable,
+    // A timeout clears the headers that were already set.
+    WriteTimeoutResponse = context =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    },
+});
 builder.Services.AddSingleton<LinkReader>();
 
 builder.AddAzureEventHubProducerClient(
@@ -21,7 +36,8 @@ builder.Services.AddSingleton<ClickPublisher>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ClickPublisher>());
 
 var app = builder.Build();
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = LinkDatabase.StatusCodeFor });
+app.UseRequestTimeouts();
 app.MapDefaultEndpoints();
 
 app.MapMethods("/{code}", [HttpMethods.Get, HttpMethods.Head], async (string code, LinkReader links, ClickPublisher clicks, HttpContext context) =>
@@ -47,5 +63,19 @@ app.MapMethods("/{code}", [HttpMethods.Get, HttpMethods.Head], async (string cod
 
     return Results.Redirect(link.Url);
 });
+
+// The first lookup in a new process takes longer than a redirect may, because it also connects to the database.
+using (var timeout = new CancellationTokenSource(warmUpTimeout))
+{
+    try
+    {
+        await app.Services.GetRequiredService<LinkReader>().FindAsync("warm-up", timeout.Token);
+    }
+    catch (Exception exception)
+    {
+        // Starting anyway: a replica that stops here would be missing when the database comes back.
+        app.Logger.LogWarning(exception, "Could not reach the database while starting");
+    }
+}
 
 app.Run();

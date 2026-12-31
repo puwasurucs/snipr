@@ -11,8 +11,9 @@ public sealed class LinkReader(CosmosClient cosmos)
     public async Task<Link?> FindAsync(string code, CancellationToken cancellationToken)
     {
         // The stream API reports "not found" as a status. The typed API throws, which is costly when someone
-        // scans random codes.
-        using var response = await _links.ReadItemStreamAsync(code, new PartitionKey(code), cancellationToken: cancellationToken);
+        // scans random codes. WaitAsync, because the client does not look at the token while it is still connecting.
+        using var response = await _links.ReadItemStreamAsync(code, new PartitionKey(code), cancellationToken: cancellationToken)
+            .WaitAsync(cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;

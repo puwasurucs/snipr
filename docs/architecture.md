@@ -98,9 +98,9 @@ They live in one repository and share one database account. The services do not 
 
 | Method and path | Purpose | Responses |
 |---|---|---|
-| `POST /api/links` | Create a link | 201, 400 invalid, 409 alias taken, 422 key reused for another request, 429 |
-| `GET /api/links/{code}/stats` | Clicks per UTC day, for at most the last 30 days | 200, 404 |
-| `GET` or `HEAD /{code}` | Redirect | 302, 404 unknown, 410 expired or disabled |
+| `POST /api/links` | Create a link | 201, 400 invalid, 409 alias taken, 422 key reused for another request, 429, 503 |
+| `GET /api/links/{code}/stats` | Clicks per UTC day, for at most the last 30 days | 200, 404, 503 |
+| `GET` or `HEAD /{code}` | Redirect | 302, 404 unknown, 410 expired or disabled, 503 |
 | `GET /health`, `GET /alive` | Readiness, liveness | 200, 503. For the platform; not routed from Front Door |
 
 ```http
@@ -222,8 +222,8 @@ The multi-region design runs redirects active-active, each region with its own E
 
 | Failure | Effect on redirects | How it is handled |
 |---|---|---|
-| **Cosmos DB down** | All redirects fail | Nothing within one region; the second region in phase 8 |
-| **Cosmos DB slow, not down** | Requests pile up while they wait | Short timeout, then an error instead of a queue |
+| **Cosmos DB down** | All redirects fail with a 503 within 1 second | Nothing within one region; the second region in phase 8 |
+| **Cosmos DB slow, not down** | Those that take over 1 second fail with a 503 | One time limit per request, so they do not pile up ([ADR 0011](adr/0011-timeouts.md)) |
 | Event Hubs down | None | Bounded buffer, then clicks are dropped and counted in a metric |
 | Worker down | None | Backlog waits in Event Hubs; default retention limits how long |
 | Blob Storage down | None | The worker stops counting; the backlog waits in Event Hubs |
@@ -231,7 +231,7 @@ The multi-region design runs redirects active-active, each region with its own E
 | Replica crash | In-flight requests fail; clients retry | At least 3 replicas across zones; buffered clicks are lost |
 | Popular link exceeds its partition's share: at most 7,000 RU/s at first, about 875 after a year | It and the other links in its partition are throttled | Accepted risk ([ADR 0004](adr/0004-caching.md)); alert on partition load, then add an in-process cache |
 | Scan of random codes | Every guess is a database read | Format check, rate limits |
-| Cosmos DB throttles (429) | Some redirects fail | SDK retries with backoff; alert on sustained 429 |
+| Cosmos DB throttles (429) | Some redirects fail | The SDK retries within the 1 second, then 503; alert on sustained 429 |
 | Zone lost | Brief errors | Zone redundancy, minimum of 3 replicas |
 | Region lost | Down until phase 8, then failover | Front Door health probes and a second region |
 | Bad deployment | Possibly everything | Gradual revision traffic shift and rollback |

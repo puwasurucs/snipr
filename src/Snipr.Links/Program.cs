@@ -10,6 +10,9 @@ const string CreationLimit = "creation";
 const int CodeLength = 8;
 const int MaxIdempotencyKeyLength = 128;
 
+// A create makes several calls to the database. The web app stops waiting after 10 seconds.
+var requestTimeout = TimeSpan.FromSeconds(5);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddLinkDatabase();
@@ -20,6 +23,11 @@ var publicBaseUrl = builder.Configuration.GetValue<Uri>("PublicBaseUrl")
 var createsPerMinute = builder.Configuration.GetValue("CreatesPerMinute", 30);
 
 builder.Services.AddProblemDetails();
+builder.Services.AddRequestTimeouts(options => options.DefaultPolicy = new()
+{
+    Timeout = requestTimeout,
+    TimeoutStatusCode = StatusCodes.Status503ServiceUnavailable,
+});
 // The default in Development is to throw, which the exception handler would report as a 500.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddSingleton<GenerateCode>(() => RandomNumberGenerator.GetString(
@@ -49,8 +57,9 @@ builder.Services.AddRateLimiter(limiter =>
 });
 
 var app = builder.Build();
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = LinkDatabase.StatusCodeFor });
 app.UseStatusCodePages();
+app.UseRequestTimeouts();
 app.UseRateLimiter();
 app.MapDefaultEndpoints();
 
@@ -72,7 +81,9 @@ app.MapPost("/api/links", async (
         return Results.ValidationProblem(errors);
     }
 
-    var result = await creator.CreateAsync(newLink!, idempotencyKey, cancellationToken);
+    // WaitAsync, because the database client does not look at the token while it is still connecting. An abandoned
+    // create may yet succeed, which a retry with the same key then finds.
+    var result = await creator.CreateAsync(newLink!, idempotencyKey, cancellationToken).WaitAsync(cancellationToken);
     switch (result.Status)
     {
         case CreateStatus.AliasTaken:
@@ -91,7 +102,7 @@ app.MapPost("/api/links", async (
 // Also answers for an expired or disabled link: it no longer redirects, but its clicks still happened.
 app.MapGet("/api/links/{code}/stats", async (string code, LinkReader links, LinkStatistics statistics, CancellationToken cancellationToken) =>
     ShortCode.IsValid(code) && await links.FindAsync(code, cancellationToken) is { } link
-        ? Results.Ok(await statistics.GetAsync(link, DateTimeOffset.UtcNow, cancellationToken))
+        ? Results.Ok(await statistics.GetAsync(link, DateTimeOffset.UtcNow, cancellationToken).WaitAsync(cancellationToken))
         : Results.NotFound());
 
 app.Run();
