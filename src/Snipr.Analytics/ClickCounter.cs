@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Processor;
@@ -10,6 +11,12 @@ namespace Snipr.Analytics;
 /// <summary>Groups clicks per link and day, then saves the totals before the position, so a crash repeats clicks instead of losing them.</summary>
 public sealed partial class ClickCounter : IHostedService
 {
+    public const string UnsavedAgeMetric = "snipr.clicks.unsaved.age";
+    public const string ErrorsMetric = "snipr.clicks.errors";
+
+    private const string Read = "read";
+    private const string Save = "save";
+
     // A backlog is read much faster than new clicks arrive, so the window's length alone does not limit its memory.
     private const int MaxClicksPerWindow = 50_000;
 
@@ -20,8 +27,10 @@ public sealed partial class ClickCounter : IHostedService
     private readonly ILogger<ClickCounter> _logger;
     private readonly TimeSpan _window;
     private readonly ConcurrentDictionary<string, Window> _windows = new();
+    private readonly Counter<long> _errors;
 
-    public ClickCounter(EventProcessorClient processor, DailyTotals totals, IConfiguration configuration, ILogger<ClickCounter> logger)
+    public ClickCounter(
+        EventProcessorClient processor, DailyTotals totals, IConfiguration configuration, IMeterFactory meters, ILogger<ClickCounter> logger)
     {
         _processor = processor;
         _totals = totals;
@@ -32,9 +41,24 @@ public sealed partial class ClickCounter : IHostedService
         _processor.PartitionInitializingAsync += StartWindowAsync;
         _processor.ProcessEventAsync += ProcessAsync;
         _processor.ProcessErrorAsync += LogErrorAsync;
+        _processor.PartitionClosingAsync += ForgetWindowAsync;
+
+        var meter = meters.Create("Snipr.Analytics");
+        _errors = meter.CreateCounter<long>(ErrorsMetric);
+        meter.CreateObservableGauge(
+            UnsavedAgeMetric,
+            () => _windows.Values.Select(window => window.UnsavedAge.TotalSeconds).DefaultIfEmpty().Max(),
+            unit: "s",
+            description: "How long the oldest click that was read has waited to be saved.");
     }
 
-    public Task StartAsync(CancellationToken cancellationToken) => _processor.StartProcessingAsync(cancellationToken);
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        // An increase is measured from the first value reported, so without a zero the first error would not show.
+        CountErrors(0, Read);
+        CountErrors(0, Save);
+        return _processor.StartProcessingAsync(cancellationToken);
+    }
 
     // What is still in memory is not saved here: its position is not either, so the next worker reads it again.
     public Task StopAsync(CancellationToken cancellationToken) => _processor.StopProcessingAsync(cancellationToken);
@@ -46,12 +70,20 @@ public sealed partial class ClickCounter : IHostedService
         return Task.CompletedTask;
     }
 
+    // A window left behind would keep ageing, and look like a stuck partition.
+    private Task ForgetWindowAsync(PartitionClosingEventArgs args)
+    {
+        _windows.TryRemove(args.PartitionId, out _);
+        return Task.CompletedTask;
+    }
+
     private async Task ProcessAsync(ProcessEventArgs args)
     {
         var window = _windows[args.Partition.PartitionId];
         if (args.HasEvent)
         {
             window.Last = args;
+            window.Oldest ??= args.Data;
             if (Parse(args) is { } click)
             {
                 window.Add(click, args.Data.SequenceNumber);
@@ -107,6 +139,7 @@ public sealed partial class ClickCounter : IHostedService
             catch (Exception e)
             {
                 LogSaveFailed(e, last.Partition.PartitionId);
+                CountErrors(1, Save);
                 await Task.Delay(RetryDelay * (1 + Random.Shared.NextDouble()), stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
@@ -117,8 +150,11 @@ public sealed partial class ClickCounter : IHostedService
     private Task LogErrorAsync(ProcessErrorEventArgs args)
     {
         LogProcessorError(args.Exception, args.Operation, args.PartitionId);
+        CountErrors(1, Read);
         return Task.CompletedTask;
     }
+
+    private void CountErrors(int errors, string step) => _errors.Add(errors, new KeyValuePair<string, object?>("step", step));
 
     [LoggerMessage(LogLevel.Warning, "Skipped an unreadable event in partition {Partition} at {Sequence}")]
     private partial void LogUnreadable(string partition, long sequence);
@@ -134,6 +170,10 @@ public sealed partial class ClickCounter : IHostedService
         public Stopwatch Age { get; } = Stopwatch.StartNew();
 
         public ProcessEventArgs? Last { get; set; }
+
+        public EventData? Oldest { get; set; }
+
+        public TimeSpan UnsavedAge => Oldest is { } oldest ? DateTimeOffset.UtcNow - oldest.EnqueuedTime : TimeSpan.Zero;
 
         public int Count { get; private set; }
 

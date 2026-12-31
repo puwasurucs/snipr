@@ -36,7 +36,13 @@ builder.Services.AddSingleton<ClickPublisher>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ClickPublisher>());
 
 var app = builder.Build();
-app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = LinkDatabase.StatusCodeFor });
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = LinkDatabase.StatusCodeFor,
+    // While the database is down every redirect fails, and a stack trace for each would cost more than it tells.
+    // The metrics count them, and the sampled traces show the cause.
+    SuppressDiagnosticsCallback = context => LinkDatabase.StatusCodeFor(context.Exception) == StatusCodes.Status503ServiceUnavailable,
+});
 app.UseRequestTimeouts();
 app.MapDefaultEndpoints();
 

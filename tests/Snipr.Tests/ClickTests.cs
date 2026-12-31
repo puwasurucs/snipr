@@ -102,16 +102,7 @@ public class ClickTests(SniprFixture snipr)
         using var publisher = new ClickPublisher(producer, meters, NullLogger<ClickPublisher>.Instance);
 
         var dropped = 0L;
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, self) =>
-        {
-            if (instrument.Name == ClickPublisher.DroppedMetric && instrument.Meter.Scope == meters)
-            {
-                self.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, count, _, _) => Interlocked.Add(ref dropped, count));
-        listener.Start();
+        using var metrics = new MetricReader(services, ClickPublisher.DroppedMetric, (count, _) => Interlocked.Add(ref dropped, (long)count));
 
         await act(publisher);
         return dropped;

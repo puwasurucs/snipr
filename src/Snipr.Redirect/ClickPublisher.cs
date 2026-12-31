@@ -8,24 +8,36 @@ using Snipr.Data;
 namespace Snipr.Redirect;
 
 /// <summary>Sends clicks to Event Hubs in the background. Clicks are lost rather than ever delaying a redirect.</summary>
-public sealed partial class ClickPublisher(EventHubProducerClient producer, IMeterFactory meters, ILogger<ClickPublisher> logger)
-    : BackgroundService
+public sealed partial class ClickPublisher : BackgroundService
 {
     public const string DroppedMetric = "snipr.clicks.dropped";
 
     public const int Capacity = 50_000;
 
+    private const string BufferFull = "buffer_full";
+    private const string Shutdown = "shutdown";
+    private const string PublishFailed = "publish_failed";
+
     private static readonly TimeSpan CollectFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ShutdownLimit = TimeSpan.FromSeconds(5);
 
     private readonly Channel<Click> _buffer = Channel.CreateBounded<Click>(new BoundedChannelOptions(Capacity) { SingleReader = true });
-    private readonly Counter<long> _dropped = meters.Create("Snipr.Redirect").CreateCounter<long>(DroppedMetric);
+    private readonly EventHubProducerClient _producer;
+    private readonly ILogger<ClickPublisher> _logger;
+    private readonly Counter<long> _dropped;
+
+    public ClickPublisher(EventHubProducerClient producer, IMeterFactory meters, ILogger<ClickPublisher> logger)
+    {
+        _producer = producer;
+        _logger = logger;
+        _dropped = meters.Create("Snipr.Redirect").CreateCounter<long>(DroppedMetric);
+    }
 
     public void Record(string code)
     {
         if (!_buffer.Writer.TryWrite(new Click(code, DateTimeOffset.UtcNow)))
         {
-            CountDropped(1, "buffer_full");
+            CountDropped(1, BufferFull);
         }
     }
 
@@ -36,12 +48,19 @@ public sealed partial class ClickPublisher(EventHubProducerClient producer, IMet
 
         if (_buffer.Reader.Count is > 0 and var unsent)
         {
-            CountDropped(unsent, "shutdown");
+            CountDropped(unsent, Shutdown);
         }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // An increase is measured from the first value reported, so without a zero the first loss would not show.
+        // Not in the constructor, because nothing listens to the metric yet.
+        foreach (var reason in (string[])[BufferFull, Shutdown, PublishFailed])
+        {
+            CountDropped(0, reason);
+        }
+
         // Stopping does not cancel a send at once, so that a deployment does not lose what is still buffered.
         using var deadline = new CancellationTokenSource();
         using var _ = stoppingToken.Register(() => deadline.CancelAfter(ShutdownLimit));
@@ -70,7 +89,7 @@ public sealed partial class ClickPublisher(EventHubProducerClient producer, IMet
     {
         while (_buffer.Reader.TryPeek(out _))
         {
-            using var batch = await producer.CreateBatchAsync(cancellationToken);
+            using var batch = await _producer.CreateBatchAsync(cancellationToken);
             while (_buffer.Reader.TryPeek(out var click)
                 && batch.TryAdd(new EventData(JsonSerializer.SerializeToUtf8Bytes(click, JsonSerializerOptions.Web))))
             {
@@ -79,11 +98,11 @@ public sealed partial class ClickPublisher(EventHubProducerClient producer, IMet
 
             try
             {
-                await producer.SendAsync(batch, cancellationToken);
+                await _producer.SendAsync(batch, cancellationToken);
             }
             catch
             {
-                CountDropped(batch.Count, "publish_failed");
+                CountDropped(batch.Count, PublishFailed);
                 throw;
             }
         }
