@@ -20,6 +20,10 @@ dotnet build
 dotnet test                         # needs Docker; starts Cosmos DB, Event Hubs and Blob Storage emulators
 dotnet format --verify-no-changes   # CI fails on formatting
 dotnet run --project src/Snipr.AppHost
+
+# In src/Snipr.Web, after npm ci
+npm run lint && npm test                    # starts its own server, with faked API replies
+SNIPR_URL=http://localhost:5100 npm test    # against the running app; run it when the API or the UI changes
 ```
 
 `dotnet test` uses Microsoft.Testing.Platform (set in `global.json`), so VSTest options such as `--filter` do not apply. Use `--filter-class` or `--filter-method`.
@@ -41,6 +45,7 @@ Load tests, and the baseline to compare changes to the redirect path with: `docs
 - Warnings are errors. Package vulnerabilities stay visible as warnings: fix them, do not suppress them.
 - Container settings (partition key, TTL, indexing) are defined once, in `src/Snipr.Data/LinkDatabase.cs`. The app host and the tests both use them.
 - Tests: xUnit v3 with `Assert`, named `Should_Outcome_When_Condition`. Use Testcontainers or emulators for storage behaviour, not mocks.
+- Web app: take colours, shapes and type sizes from `src/Snipr.Web/src/theme.ts`, and let the API validate. See `docs/adr/0010-web-ui.md`.
 - Integration tests share the one `SniprFixture`, because starting an emulator costs far more than a test. Give each test its own codes instead of cleaning up, never sleep, and start any further container in parallel with the others.
 - Comments explain why, never what.
 - A significant design change gets a new ADR, or an update to an existing one in the same pull request.

@@ -29,6 +29,13 @@ jobs:
           for image in $(sed -n 's/.*Image = "\(.*\)";/\1/p' tests/Snipr.Tests/SniprFixture.cs); do
             nohup docker pull --quiet "$image" > /dev/null 2>&1 &
           done
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/Snipr.Web/package-lock.json
+      - run: npm ci && npm run lint && npm test
+        working-directory: src/Snipr.Web
       - run: dotnet build --configuration Release
       - run: dotnet test --no-build --configuration Release
       - run: dotnet format --verify-no-changes --no-restore

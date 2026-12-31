@@ -4,7 +4,7 @@
 
 A URL shortener built to learn system design and cloud architecture, designed as if it were a real production system: 100 million new links a month, 100 reads per write, 99.99% available redirects.
 
-**Status:** phase 3 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day.
+**Status:** phase 3 is complete. Links can be created and followed locally, with aliases, expiry and safe retries, and each link has click statistics per day. A small web app does both.
 
 ## Read the design
 
@@ -14,7 +14,7 @@ A URL shortener built to learn system design and cloud architecture, designed as
 
 ## Run it
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker. No Azure subscription is needed: Cosmos DB, Event Hubs and Blob Storage run as emulators. Starting the app or the tests accepts the [license terms of the Event Hubs emulator](https://github.com/Azure/azure-event-hubs-emulator-installer/blob/main/EMULATOR_EULA.md).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Node.js 24](https://nodejs.org/) and Docker. No Azure subscription is needed: Cosmos DB, Event Hubs and Blob Storage run as emulators. Starting the app or the tests accepts the [license terms of the Event Hubs emulator](https://github.com/Azure/azure-event-hubs-emulator-installer/blob/main/EMULATOR_EULA.md).
 
 ```bash
 dotnet run --project src/Snipr.AppHost
@@ -22,7 +22,7 @@ dotnet run --project src/Snipr.AppHost
 
 The first start takes longer while Aspire and the emulator are downloaded. The output links to a dashboard with logs, traces and health for each service.
 
-Create a link, then open the `shortUrl` from the response:
+Open the web app at <http://localhost:5100>, or use the API. Create a link, then open the `shortUrl` from the response:
 
 ```bash
 curl -X POST http://localhost:5102/api/links -H "Content-Type: application/json" -d '{"url":"https://example.com","alias":"hello"}'
@@ -34,10 +34,17 @@ Follow the link a few times, then read its statistics. Clicks appear after about
 curl http://localhost:5102/api/links/hello/stats
 ```
 
-Run the tests, which start their own emulators:
+Run the tests. The .NET tests start their own emulators, and the browser tests need Chrome:
 
 ```bash
 dotnet test
+cd src/Snipr.Web && npm ci && npm test
+```
+
+With the app running, this test goes through all the services, from creating a link to seeing its click:
+
+```bash
+SNIPR_URL=http://localhost:5100 npm test
 ```
 
 ## Layout
@@ -47,6 +54,7 @@ dotnet test
 | `src/Snipr.Redirect` | Resolves a code and redirects. The critical path |
 | `src/Snipr.Links` | Creates links and serves statistics |
 | `src/Snipr.Analytics` | Reads clicks from Event Hubs and saves daily totals |
+| `src/Snipr.Web` | The web app, in React |
 | `src/Snipr.Data` | The link and click models, and the database definition, shared by the services |
 | `src/Snipr.ServiceDefaults` | Telemetry and health checks shared by the services |
 | `src/Snipr.AppHost` | Starts everything locally with Aspire |
